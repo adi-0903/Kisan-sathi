@@ -23,7 +23,7 @@ const envVars = [
   { key: "OPENWEATHER_API_KEY", required: false },
   { key: "DATAGOVIN_API_KEY", required: false },
   { key: "BREVO_API_KEY", required: false },
-  { key: "TEXTBEE_API_KEY", required: false },
+  { key: "PHONE_EMAIL_CLIENT_ID", required: false },
   { key: "FAST2SMS_API_KEY", required: false },
 ];
 
@@ -69,10 +69,11 @@ async function startServer() {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+        scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://www.phone.email", "https://auth.phone.email"],
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
         imgSrc: ["'self'", "data:", "blob:", "https://*"],
+        frameSrc: ["'self'", "https://www.phone.email", "https://auth.phone.email", "https://user.phone.email"],
         connectSrc: [
           "'self'",
           "https://api.anthropic.com",
@@ -80,6 +81,9 @@ async function startServer() {
           "https://openweathermap.org",
           "https://api.openweathermap.org",
           "https://*.sentry.io",
+          "https://www.phone.email",
+          "https://auth.phone.email",
+          "https://user.phone.email",
           ...(!isProduction ? ["ws://localhost:*", "ws://127.0.0.1:*"] : []),
         ],
         frameAncestors: ["*"],

@@ -22,6 +22,7 @@ import { authClient } from '../lib/dbClient';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { PhoneInput, PinBoxInput } from '../components/auth/AuthInputs';
 import { FarmerIllustration, ConsumerIllustration } from '../components/auth/AuthIllustrations';
+import { PhoneEmailButton } from '../components/auth/PhoneEmailButton';
 
 type RegisterStep = 'ROLE' | 'OTP' | 'DETAILS';
 
@@ -56,7 +57,23 @@ export function RegisterScreen() {
   const [emailVerified, setEmailVerified] = useState(false);
   const [phoneVerified, setPhoneVerified] = useState(false);
   const [verifyingChannel, setVerifyingChannel] = useState<'email' | 'phone' | null>(null);
+  const [phoneEmailClientId, setPhoneEmailClientId] = useState<string | null>(null);
   const [pin, setPin] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/otp/phone-email-config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.enabled && data?.clientId) {
+          setPhoneEmailClientId(String(data.clientId));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [loading, setLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
@@ -337,21 +354,28 @@ export function RegisterScreen() {
         return;
       }
 
-      const [emailResult, phoneResult] = await Promise.allSettled([
-        sendChannelOtp('email'),
-        sendChannelOtp('phone'),
-      ]);
+      const usePhoneEmail = Boolean(phoneEmailClientId);
+      const emailResult = await sendChannelOtp('email').then(
+        (v) => ({ status: 'fulfilled' as const, value: v }),
+        (r) => ({ status: 'rejected' as const, reason: r })
+      );
+      const phoneResult = usePhoneEmail
+        ? ({ status: 'fulfilled' as const, value: { skipped: true } })
+        : await sendChannelOtp('phone').then(
+            (v) => ({ status: 'fulfilled' as const, value: v }),
+            (r) => ({ status: 'rejected' as const, reason: r })
+          );
 
       const failures: string[] = [];
       if (emailResult.status === 'rejected') {
         failures.push(`Email: ${emailResult.reason?.message || 'failed'}`);
       }
-      if (phoneResult.status === 'rejected') {
+      if (!usePhoneEmail && phoneResult.status === 'rejected') {
         failures.push(`SMS: ${phoneResult.reason?.message || 'failed'}`);
       }
 
-      // Open OTP screen if at least one succeeded so user can see status & retry failed channel
-      if (emailResult.status === 'fulfilled' || phoneResult.status === 'fulfilled') {
+      // Open OTP screen if at least one succeeded so user can see status & verify via Phone.email / retry
+      if (emailResult.status === 'fulfilled' || (!usePhoneEmail && phoneResult.status === 'fulfilled')) {
         setOtpSent(true);
         setEmailVerified(false);
         setPhoneVerified(false);
@@ -960,7 +984,9 @@ export function RegisterScreen() {
                     Verify Email &amp; Phone
                   </h2>
                   <p className="text-[11px] text-gray-500 mt-0.5">
-                    Enter both 6-digit codes sent to you
+                    {phoneEmailClientId
+                      ? 'Verify your email code and phone number below'
+                      : 'Enter both 6-digit codes sent to you'}
                   </p>
                 </div>
 
@@ -1010,7 +1036,7 @@ export function RegisterScreen() {
                   )}
                 </div>
 
-                {/* Phone SMS OTP Block (Fast2SMS) */}
+                {/* Phone Verification Block (Phone.email widget or Fast2SMS OTP fallback) */}
                 <div className={`rounded-2xl border p-2.5 space-y-2 transition-colors ${phoneVerified ? 'bg-[#E7F5E4] border-emerald-500/40' : 'bg-[#F8FAF7] border-emerald-900/12'}`}>
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 font-bold text-gray-800 truncate">
@@ -1022,7 +1048,7 @@ export function RegisterScreen() {
                         <Check size={12} className="bg-emerald-600 text-white rounded-full p-0.5" />
                         Verified
                       </span>
-                    ) : (
+                    ) : !phoneEmailClientId ? (
                       <button
                         type="button"
                         disabled={resendTimer > 0 || loading}
@@ -1031,28 +1057,45 @@ export function RegisterScreen() {
                       >
                         {resendTimer > 0 ? `${resendTimer}s` : 'Resend'}
                       </button>
-                    )}
+                    ) : null}
                   </div>
                   {!phoneVerified && (
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={phoneOtp}
-                        onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        placeholder="6-digit SMS OTP"
-                        className="flex-1 min-w-0 bg-white border border-emerald-900/15 rounded-xl px-3 py-2 text-center text-sm font-black tracking-[0.22em] focus:outline-none focus:ring-2 focus:ring-emerald-600/35"
-                      />
-                      <button
-                        type="button"
-                        disabled={verifyingChannel === 'phone' || phoneOtp.length < 6}
-                        onClick={() => verifyChannelOtp('phone')}
-                        className="px-3.5 py-2 rounded-xl bg-[#0C6B43] text-white text-xs font-bold disabled:opacity-50 shrink-0"
-                      >
-                        {verifyingChannel === 'phone' ? <Loader2 size={14} className="animate-spin" /> : 'Verify'}
-                      </button>
-                    </div>
+                    phoneEmailClientId ? (
+                      <div className="flex flex-col items-center gap-1 pt-0.5">
+                        <PhoneEmailButton
+                          clientId={phoneEmailClientId}
+                          expectedPhone={formatPhoneNumber(phone)}
+                          onVerified={() => {
+                            setPhoneVerified(true);
+                            setError('');
+                          }}
+                          onError={(msg) => showError(msg)}
+                        />
+                        <p className="text-[10px] text-gray-500 text-center">
+                          Tap above to receive a free SMS OTP via Phone.email
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={phoneOtp}
+                          onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder="6-digit SMS OTP"
+                          className="flex-1 min-w-0 bg-white border border-emerald-900/15 rounded-xl px-3 py-2 text-center text-sm font-black tracking-[0.22em] focus:outline-none focus:ring-2 focus:ring-emerald-600/35"
+                        />
+                        <button
+                          type="button"
+                          disabled={verifyingChannel === 'phone' || phoneOtp.length < 6}
+                          onClick={() => verifyChannelOtp('phone')}
+                          className="px-3.5 py-2 rounded-xl bg-[#0C6B43] text-white text-xs font-bold disabled:opacity-50 shrink-0"
+                        >
+                          {verifyingChannel === 'phone' ? <Loader2 size={14} className="animate-spin" /> : 'Verify'}
+                        </button>
+                      </div>
+                    )
                   )}
                 </div>
 

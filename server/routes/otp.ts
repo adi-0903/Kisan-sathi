@@ -163,56 +163,79 @@ async function sendFast2SMS(tenDigitPhone: string, body: string): Promise<{ succ
   }
 }
 
-async function sendTextbeeSMS(
-  toPhone: string,
-  body: string
-): Promise<{ success: boolean; error?: string }> {
-  const apiKey = process.env.TEXTBEE_API_KEY;
-  const deviceId = process.env.TEXTBEE_DEVICE_ID?.trim();
+router.get("/phone-email-config", (_req, res) => {
+  const clientId = process.env.PHONE_EMAIL_CLIENT_ID?.trim() || "";
+  res.json({
+    enabled: Boolean(clientId),
+    clientId: clientId || null,
+  });
+});
 
-  if (!apiKey) {
-    return { success: false, error: "Textbee API key is not configured." };
-  }
-
-  let digits = toPhone.replace(/\D/g, "");
-  if (digits.length === 10) digits = `91${digits}`;
-  const formattedTo = `+${digits}`;
-
-  const payload: Record<string, unknown> = {
-    recipients: [formattedTo],
-    message: body,
-  };
-  if (deviceId) {
-    payload.deviceId = deviceId;
-  }
-
+router.post("/verify-phone-email", otpVerifyLimiter, async (req, res) => {
   try {
-    const response = await fetch("https://api.textbee.dev/api/v1/gateway/send-sms", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-      },
-      body: JSON.stringify(payload),
-    });
-
-    const data = await response.json().catch(() => ({} as any));
-    if (response.ok && (data?.data?.success !== false && data?.success !== false)) {
-      return { success: true };
+    const { userJsonUrl, expectedPhone } = req.body ?? {};
+    if (typeof userJsonUrl !== "string" || !userJsonUrl.trim()) {
+      return res.status(400).json({ error: "Missing Phone.email verification URL." });
     }
 
-    const msg =
-      data?.message ||
-      data?.error ||
-      data?.data?.message ||
-      `Textbee HTTP ${response.status}`;
-    console.warn(`[otp] Textbee SMS error (${response.status}): ${msg}`);
-    return { success: false, error: String(msg) };
+    let parsed: URL;
+    try {
+      parsed = new URL(userJsonUrl.trim());
+    } catch {
+      return res.status(400).json({ error: "Invalid verification URL format." });
+    }
+
+    // Strict SSRF allowlist: only fetch from official Phone.email HTTPS JSON host
+    if (parsed.protocol !== "https:" || parsed.hostname !== "user.phone.email") {
+      return res.status(400).json({ error: "Untrusted verification URL host." });
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    let response: Response;
+    try {
+      response = await fetch(parsed.toString(), { signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (!response.ok) {
+      return res.status(502).json({ error: "Failed to verify phone token with Phone.email." });
+    }
+
+    const data = (await response.json()) as {
+      user_country_code?: string;
+      user_phone_number?: string;
+      user_first_name?: string;
+      user_last_name?: string;
+    };
+
+    const rawPhone = String(data?.user_phone_number || "").replace(/\D/g, "");
+    const countryCode = String(data?.user_country_code || "91").replace(/\D/g, "");
+    if (!rawPhone || rawPhone.length < 7) {
+      return res.status(400).json({ error: "Phone.email response did not contain a valid phone number." });
+    }
+
+    if (typeof expectedPhone === "string" && expectedPhone.trim()) {
+      const expDigits = expectedPhone.replace(/\D/g, "");
+      if (expDigits.length >= 10 && rawPhone.slice(-10) !== expDigits.slice(-10)) {
+        return res.status(400).json({
+          error: `Verified number (+${countryCode} ${rawPhone}) does not match the phone number you entered.`,
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      countryCode: `+${countryCode}`,
+      phoneNumber: rawPhone,
+      verifiedPhone: `+${countryCode}${rawPhone}`,
+    });
   } catch (err: any) {
-    console.warn("[otp] Textbee SMS request failed:", err?.message || err);
-    return { success: false, error: err?.message || "Network error calling Textbee." };
+    console.warn("[otp] Phone.email verification failed:", err?.message || err);
+    return res.status(500).json({ error: "Failed to verify phone number with Phone.email." });
   }
-}
+});
 
 async function sendTwilioSMS(toPhone: string, body: string): Promise<{ success: boolean; error?: string }> {
   const accountSid = process.env.TWILIO_ACCOUNT_SID;
@@ -301,7 +324,7 @@ router.post("/send", otpSendLimiter, async (req, res) => {
       });
     }
 
-    // 2. SMS OTP Priority: Textbee (free Android SIM) → Fast2SMS → Twilio
+    // 2. Fallback SMS OTP: Fast2SMS → Twilio
     if (!phone || typeof phone !== "string") {
       return res.status(400).json({ error: "Email address or phone number is required" });
     }
@@ -314,22 +337,6 @@ router.post("/send", otpSendLimiter, async (req, res) => {
     const key = `phone:${sanitized}`;
     otpMemoryStore.set(key, { code: otpCode, expiresAt, attempts: 0 });
     const messageBody = `Kisan Saathi: Your OTP verification code is ${otpCode}. Valid for 5 mins. Please do not share this code.`;
-
-    if (process.env.TEXTBEE_API_KEY) {
-      const result = await sendTextbeeSMS(phone, messageBody);
-      if (result.success) {
-        return res.json({
-          success: true,
-          mode: "textbee",
-          channel: "sms",
-          message: "Verification code sent to your phone!",
-        });
-      }
-      otpMemoryStore.delete(key);
-      return res.status(502).json({
-        error: `Failed to deliver verification SMS: ${result.error || "Unknown delivery error."}`,
-      });
-    }
 
     if (process.env.FAST2SMS_API_KEY) {
       const result = await sendFast2SMS(sanitized, messageBody);
@@ -371,7 +378,7 @@ router.post("/send", otpSendLimiter, async (req, res) => {
 
     otpMemoryStore.delete(key);
     return res.status(503).json({
-      error: "OTP service is not configured. Set BREVO_API_KEY, TEXTBEE_API_KEY, or FAST2SMS_API_KEY.",
+      error: "OTP service is not configured. Set BREVO_API_KEY, PHONE_EMAIL_CLIENT_ID, or FAST2SMS_API_KEY.",
     });
   } catch (err: any) {
     console.error("Error in /api/otp/send:", err);
