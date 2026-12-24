@@ -9,7 +9,7 @@ export async function hashPin(pin: string): Promise<string> {
     const salt = crypto.randomBytes(16).toString('hex');
     crypto.scrypt(pin, salt, 64, (err, derivedKey) => {
       if (err) {
-        reject(err);
+        reject(err instanceof Error ? err : new Error(String(err)));
         return;
       }
       resolve(`${salt}:${derivedKey.toString('hex')}`);
@@ -34,7 +34,7 @@ export async function verifyPin(pin: string, storedHashOrPlaintext: string): Pro
   return new Promise((resolve, reject) => {
     crypto.scrypt(pin, salt, 64, (err, derivedKey) => {
       if (err) {
-        reject(err);
+        reject(err instanceof Error ? err : new Error(String(err)));
         return;
       }
       // Use timingSafeEqual to prevent timing attacks

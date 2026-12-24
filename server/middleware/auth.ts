@@ -16,7 +16,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   // If there's no session token, reject the request (unless it's an open route)
   if (!sessionUid) {
     // We can allow unauthenticated access to fetch products for guest browsing
-    if (req.method === 'GET' && collection === 'products') {
+    const isPublicProductRead =
+      collection === 'products' &&
+      (req.method === 'GET' ||
+        (req.method === 'POST' && (req.path === '/query/list' || req.path === '/query/get')));
+    if (isPublicProductRead) {
       next();
       return;
     }

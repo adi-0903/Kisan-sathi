@@ -289,9 +289,10 @@ export const dbClient = {
 
   get: async (collectionName: string, docId: string) => {
     try {
-      const qs = new URLSearchParams({ collection: collectionName, docId });
-      const res = await fetch(`/api/db/get?${qs.toString()}`, {
-        headers: getAuthHeaders()
+      const res = await fetch('/api/db/query/get', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ collection: collectionName, docId }),
       });
       if (res.status === 404) {
         return {
@@ -409,9 +410,10 @@ export const dbClient = {
     // 2. Fetch from Neon DB Postgres immediately to sync state
     const fetchFromBackend = async () => {
       try {
-        const qs = new URLSearchParams({ collection: collectionName });
-        const res = await fetch(`/api/db/list?${qs.toString()}`, {
-          headers: getAuthHeaders()
+        const res = await fetch('/api/db/query/list', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ collection: collectionName }),
         });
         if (res.ok) {
           const backendItems = (await res.json()) as DbDoc[];

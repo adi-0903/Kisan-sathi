@@ -45,11 +45,31 @@ export function validateExternalUrl(rawUrl: string): URL {
 }
 
 /**
- * Performs a fetch only after validating the target URL against the HTTPS host allowlist.
+ * Performs a fetch only after validating the target URL against the HTTPS host allowlist,
+ * dispatching through hardcoded literal origins per host.
  */
 export async function safeExternalFetch(rawUrl: string, init?: RequestInit): Promise<globalThis.Response> {
   const validated = validateExternalUrl(rawUrl);
-  return fetch(validated.toString(), init);
+  const pathAndSearch = `${validated.pathname}${validated.search}`;
+  if (!pathAndSearch.startsWith("/") || pathAndSearch.startsWith("//") || pathAndSearch.includes("\\")) {
+    throw new Error("Invalid external URL path");
+  }
+  switch (validated.hostname) {
+    case "api.openweathermap.org":
+      return fetch(`https://api.openweathermap.org${pathAndSearch}`, init);
+    case "api.data.gov.in":
+      return fetch(`https://api.data.gov.in${pathAndSearch}`, init);
+    case "api.postalpincode.in":
+      return fetch(`https://api.postalpincode.in${pathAndSearch}`, init);
+    case "nominatim.openstreetmap.org":
+      return fetch(`https://nominatim.openstreetmap.org${pathAndSearch}`, init);
+    case "identitytoolkit.googleapis.com":
+      return fetch(`https://identitytoolkit.googleapis.com${pathAndSearch}`, init);
+    case "api.brevo.com":
+      return fetch(`https://api.brevo.com${pathAndSearch}`, init);
+    default:
+      throw new Error(`Disallowed external host: ${validated.hostname}`);
+  }
 }
 
 /**

@@ -29,9 +29,13 @@ export function useSyncState<T>(key: string, initialValue: T): [T, (val: T) => v
     // 2. Fetch fresh state from NeonDB
     if (user) {
       const docId = `${user.uid}_${key}`;
-      const qs = new URLSearchParams({ collection: 'sync_state', docId });
-      fetch(`/api/db/get?${qs.toString()}`, {
-        headers: { 'x-session-uid': user.uid }
+      fetch('/api/db/query/get', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-session-uid': user.uid,
+        },
+        body: JSON.stringify({ collection: 'sync_state', docId }),
       })
       .then(res => {
         if (res.status === 404) {
@@ -89,9 +93,13 @@ export function useGlobalSyncState<T>(key: string, initialValue: T): [T, (val: T
     
     // Consumers fetch aggregated data across all farmers
     if (user) {
-      const qs = new URLSearchParams({ keySuffix: key });
-      fetch(`/api/db/aggregate?${qs.toString()}`, {
-        headers: { 'x-session-uid': user.uid }
+      fetch('/api/db/query/aggregate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-session-uid': user.uid,
+        },
+        body: JSON.stringify({ keySuffix: key }),
       })
       .then(res => {
         if (res.ok) return res.json();

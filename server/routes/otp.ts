@@ -215,7 +215,9 @@ async function sendBrevoEmailOtp(
     return { success: false, error: "Brevo email credentials are not configured." };
   }
 
-  const safeName = recipientName?.trim() ? ` ${escapeHtml(recipientName.trim())}` : "";
+  const greeting = recipientName?.trim()
+    ? `Hello ${escapeHtml(recipientName.trim())},`
+    : "Hello,";
   const safeOtpCode = escapeHtml(otpCode);
   const htmlContent = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background:#f4f7f2; padding:24px; color:#1c2b1e;">
@@ -225,9 +227,9 @@ async function sendBrevoEmailOtp(
           <div style="font-size:12px; color:#d1fae5; margin-top:4px;">Har Kisan Ka Smart Saathi</div>
         </div>
         <div style="padding:28px 24px; text-align:center;">
-          <p style="font-size:15px; margin:0 0 8px;">Hello${safeName},</p>
+          <p style="font-size:15px; margin:0 0 8px;">{{params.greeting}}</p>
           <p style="font-size:14px; color:#4b5563; margin:0 0 22px;">Use the verification code below to continue on Kisan Saathi:</p>
-          <div style="display:inline-block; background:#edf7eb; border:2px solid #0c6b43; border-radius:14px; padding:14px 28px; font-size:32px; font-weight:900; letter-spacing:8px; color:#05291a;">${safeOtpCode}</div>
+          <div style="display:inline-block; background:#edf7eb; border:2px solid #0c6b43; border-radius:14px; padding:14px 28px; font-size:32px; font-weight:900; letter-spacing:8px; color:#05291a;">{{params.otpCode}}</div>
           <p style="font-size:12px; color:#6b7280; margin:20px 0 0;">This code expires in <strong>5 minutes</strong>. Never share it with anyone.</p>
         </div>
         <div style="background:#f8faf7; padding:12px 24px; text-align:center; font-size:11px; color:#9ca3af; border-top:1px solid #eef2ec;">
@@ -250,6 +252,7 @@ async function sendBrevoEmailOtp(
         to: [{ email: toEmail, ...(recipientName?.trim() ? { name: recipientName.trim() } : {}) }],
         subject: `${otpCode} is your Kisan Saathi verification code`,
         htmlContent,
+        params: { greeting, otpCode: safeOtpCode },
         textContent: `Your Kisan Saathi verification code is ${otpCode}. It expires in 5 minutes. Do not share this code.`,
       }),
     });

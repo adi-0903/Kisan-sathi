@@ -29,11 +29,10 @@ const router = Router();
 router.use(dataLimiter);
 router.use(requireAuth);
 
-router.get("/list", asyncHandler(async (req, res) => {
-  try {
-    const { collection } = req.query;
-    const sessionUid = req.header("x-session-uid")?.trim() || "";
+import type { Response } from "express";
 
+async function handleDbList(collection: unknown, sessionUid: string, res: Response) {
+  try {
     if (!collection || typeof collection !== "string") {
       return res.status(400).json({ error: "Collection name required" });
     }
@@ -77,16 +76,15 @@ router.get("/list", asyncHandler(async (req, res) => {
       })
       .filter(Boolean);
 
-    res.json(items);
+    return res.json(items);
   } catch (err: unknown) {
     console.error("Error in /api/db/list:", getErrMsg(err));
-    res.status(500).json({ error: "Database query failed" });
+    return res.status(500).json({ error: "Database query failed" });
   }
-}));
+}
 
-router.get("/aggregate", asyncHandler(async (req, res) => {
+async function handleDbAggregate(keySuffix: unknown, res: Response) {
   try {
-    const { keySuffix } = req.query;
     if (!keySuffix || typeof keySuffix !== "string") {
       return res.status(400).json({ error: "keySuffix required" });
     }
@@ -115,18 +113,15 @@ router.get("/aggregate", asyncHandler(async (req, res) => {
       } catch {}
     });
 
-    res.json(allItems);
+    return res.json(allItems);
   } catch (err: unknown) {
     console.error("Error in /api/db/aggregate:", getErrMsg(err));
-    res.status(500).json({ error: "Database aggregation failed" });
+    return res.status(500).json({ error: "Database aggregation failed" });
   }
-}));
+}
 
-router.get("/get", asyncHandler(async (req, res) => {
+async function handleDbGet(collection: unknown, docId: unknown, sessionUid: string, res: Response) {
   try {
-    const { collection, docId } = req.query;
-    const sessionUid = req.header("x-session-uid")?.trim() || "";
-
     if (!collection || typeof collection !== "string" || !docId || typeof docId !== "string") {
       return res.status(400).json({ error: "Collection and docId required" });
     }
@@ -158,14 +153,38 @@ router.get("/get", asyncHandler(async (req, res) => {
     try {
       const parsed = JSON.parse(row.data);
       const safe = collection === "users" ? stripSensitiveUserFields(parsed) : parsed;
-      res.json({ ...safe, id: row.docId, uid: row.docId });
+      return res.json({ ...safe, id: row.docId, uid: row.docId });
     } catch {
-      res.status(500).json({ error: "Failed to parse document data" });
+      return res.status(500).json({ error: "Failed to parse document data" });
     }
   } catch (err: unknown) {
     console.error("Error in /api/db/get:", getErrMsg(err));
-    res.status(500).json({ error: "Database query failed" });
+    return res.status(500).json({ error: "Database query failed" });
   }
+}
+
+router.get("/list", asyncHandler(async (req, res) => {
+  await handleDbList(req.query.collection, req.header("x-session-uid")?.trim() || "", res);
+}));
+
+router.post("/query/list", asyncHandler(async (req, res) => {
+  await handleDbList(req.body?.collection, req.header("x-session-uid")?.trim() || "", res);
+}));
+
+router.get("/aggregate", asyncHandler(async (req, res) => {
+  await handleDbAggregate(req.query.keySuffix, res);
+}));
+
+router.post("/query/aggregate", asyncHandler(async (req, res) => {
+  await handleDbAggregate(req.body?.keySuffix, res);
+}));
+
+router.get("/get", asyncHandler(async (req, res) => {
+  await handleDbGet(req.query.collection, req.query.docId, req.header("x-session-uid")?.trim() || "", res);
+}));
+
+router.post("/query/get", asyncHandler(async (req, res) => {
+  await handleDbGet(req.body?.collection, req.body?.docId, req.header("x-session-uid")?.trim() || "", res);
 }));
 
 router.post("/set", asyncHandler(async (req, res) => {
