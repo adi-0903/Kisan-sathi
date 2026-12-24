@@ -1,25 +1,28 @@
-
-
-
-
-
-
-
 import { Router } from "express";
 import { eq, and, like, or } from "drizzle-orm";
 import { db } from "../../src/db/index.js";
 import { appData, productsTable, ordersTable } from "../../src/db/schema.js";
 import { requireAuth } from "../middleware/auth";
+import { dataLimiter } from "../middleware/rateLimiter";
+import {
+  acquireUserIdentityLock,
+  findUserConflict,
+  formatCanonicalPhone,
+  mapUserUniqueViolation,
+  normalizeEmailKey,
+  stripSensitiveUserFields,
+} from "../utils/users";
 
 const router = Router();
 
-// Apply auth middleware to all DB routes
+// Apply rate limiting and auth middleware to all DB routes
+router.use(dataLimiter);
 router.use(requireAuth);
 
 router.get("/list", async (req, res) => {
   try {
     const { collection } = req.query;
-    const sessionUid = req.headers['x-session-uid'] as string;
+    const sessionUid = req.header("x-session-uid")?.trim() || "";
 
     if (!collection || typeof collection !== "string") {
       return res.status(400).json({ error: "Collection name required" });
@@ -31,7 +34,6 @@ router.get("/list", async (req, res) => {
     }
 
     if (collection === "orders") {
-      // Users should only see orders they placed or supplied
       const rows = await db.select().from(ordersTable).where(
         or(
           eq(ordersTable.buyerId, sessionUid),
@@ -41,7 +43,6 @@ router.get("/list", async (req, res) => {
       return res.json(rows);
     }
 
-    // Users should only see their own sync_state items
     let rows;
     if (collection === "sync_state") {
       rows = await db.select().from(appData).where(
@@ -54,23 +55,22 @@ router.get("/list", async (req, res) => {
       rows = await db.select().from(appData).where(eq(appData.collection, collection));
     }
 
-    const items = rows.map(r => {
-      try {
-        const parsed = JSON.parse(r.data);
-        // Strip out plaintext PIN from other users' profiles
-        if (collection === "users" && r.docId !== sessionUid) {
-          delete parsed.pin;
+    const items = rows
+      .map((r: any) => {
+        try {
+          const parsed = JSON.parse(r.data);
+          const safe = collection === "users" ? stripSensitiveUserFields(parsed) : parsed;
+          return { ...safe, id: r.docId, uid: r.docId };
+        } catch {
+          return null;
         }
-        return { ...parsed, id: r.docId, uid: r.docId };
-      } catch (_) {
-        return null;
-      }
-    }).filter(Boolean);
+      })
+      .filter(Boolean);
 
     res.json(items);
   } catch (err: any) {
-    console.error("Error in /api/db/list:", err);
-    res.status(500).json({ error: err.message || "Database query failed" });
+    console.error("Error in /api/db/list:", err?.message || err);
+    res.status(500).json({ error: "Database query failed" });
   }
 });
 
@@ -89,29 +89,29 @@ router.get("/aggregate", async (req, res) => {
     );
 
     let allItems: any[] = [];
-    rows.forEach(r => {
+    rows.forEach((r: any) => {
       try {
         const parsed = JSON.parse(r.data);
         const dataArr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.value) ? parsed.value : null);
         if (dataArr) {
-          const farmerId = r.docId.replace(keySuffix, '').replace(/_$/, '');
+          const farmerId = r.docId.replace(keySuffix, "").replace(/_$/, "");
           const enriched = dataArr.map((p: any) => ({ ...p, _farmerId: farmerId }));
           allItems = allItems.concat(enriched);
         }
-      } catch (_) {}
+      } catch {}
     });
 
     res.json(allItems);
   } catch (err: any) {
-    console.error("Error in /api/db/aggregate:", err);
-    res.status(500).json({ error: err.message || "Database aggregation failed" });
+    console.error("Error in /api/db/aggregate:", err?.message || err);
+    res.status(500).json({ error: "Database aggregation failed" });
   }
 });
 
 router.get("/get", async (req, res) => {
   try {
     const { collection, docId } = req.query;
-    const sessionUid = req.headers['x-session-uid'] as string;
+    const sessionUid = req.header("x-session-uid")?.trim() || "";
 
     if (!collection || typeof collection !== "string" || !docId || typeof docId !== "string") {
       return res.status(400).json({ error: "Collection and docId required" });
@@ -126,7 +126,6 @@ router.get("/get", async (req, res) => {
     if (collection === "orders") {
       const [row] = await db.select().from(ordersTable).where(eq(ordersTable.id, docId));
       if (!row) return res.status(404).json({ error: "Document not found" });
-      // Enforce order ownership (must be buyer or supplier)
       if (row.buyerId !== sessionUid && row.supplierId !== sessionUid) {
         return res.status(403).json({ error: "Forbidden: Cannot access other users' orders" });
       }
@@ -138,30 +137,27 @@ router.get("/get", async (req, res) => {
       return res.status(404).json({ error: "Document not found" });
     }
 
-    // Enforce sync_state ownership
     if (collection === "sync_state" && !docId.startsWith(`${sessionUid}_`)) {
       return res.status(403).json({ error: "Forbidden: Cannot access other users' sync state" });
     }
 
     try {
       const parsed = JSON.parse(row.data);
-      // Strip plaintext PIN if this profile belongs to another user
-      if (collection === "users" && docId !== sessionUid) {
-        delete parsed.pin;
-      }
-      res.json({ ...parsed, id: row.docId, uid: row.docId });
-    } catch (_) {
+      const safe = collection === "users" ? stripSensitiveUserFields(parsed) : parsed;
+      res.json({ ...safe, id: row.docId, uid: row.docId });
+    } catch {
       res.status(500).json({ error: "Failed to parse document data" });
     }
   } catch (err: any) {
-    console.error("Error in /api/db/get:", err);
-    res.status(500).json({ error: err.message || "Database query failed" });
+    console.error("Error in /api/db/get:", err?.message || err);
+    res.status(500).json({ error: "Database query failed" });
   }
 });
 
 router.post("/set", async (req, res) => {
   try {
-    const { collection, docId, data } = req.body;
+    const { collection, docId, data } = req.body ?? {};
+    const sessionUid = req.header("x-session-uid")?.trim() || "";
     if (!collection || !docId || !data) {
       return res.status(400).json({ error: "Collection, docId and data are required" });
     }
@@ -169,9 +165,17 @@ router.post("/set", async (req, res) => {
     const now = new Date().toISOString();
 
     if (collection === "products") {
+      const [existing] = await db.select().from(productsTable).where(eq(productsTable.id, docId));
+      if (existing && existing.supplierId !== sessionUid) {
+        return res.status(403).json({ error: "Forbidden: Only the product supplier can edit this listing." });
+      }
+      const ownerId = existing ? existing.supplierId : (data.supplierId || sessionUid);
+      if (ownerId !== sessionUid) {
+        return res.status(403).json({ error: "Forbidden: supplierId must match the signed-in user." });
+      }
       await db.insert(productsTable).values({
         id: docId,
-        supplierId: data.supplierId,
+        supplierId: ownerId,
         name: data.name,
         category: data.category,
         price: data.price,
@@ -184,11 +188,11 @@ router.post("/set", async (req, res) => {
         farmerName: data.farmerName,
         certified: data.certified,
         createdAt: data.createdAt || now,
-        updatedAt: now
+        updatedAt: now,
       }).onConflictDoUpdate({
         target: productsTable.id,
         set: {
-          supplierId: data.supplierId,
+          supplierId: ownerId,
           name: data.name,
           category: data.category,
           price: data.price,
@@ -200,16 +204,21 @@ router.post("/set", async (req, res) => {
           description: data.description,
           farmerName: data.farmerName,
           certified: data.certified,
-          updatedAt: now
-        }
+          updatedAt: now,
+        },
       });
       return res.json({ success: true });
     }
 
     if (collection === "orders") {
+      const [existing] = await db.select().from(ordersTable).where(eq(ordersTable.id, docId));
+      if (existing && existing.buyerId !== sessionUid && existing.supplierId !== sessionUid) {
+        return res.status(403).json({ error: "Forbidden: Cannot modify other users' orders." });
+      }
+      const buyerId = existing ? existing.buyerId : (data.buyerId || sessionUid);
       await db.insert(ordersTable).values({
         id: docId,
-        buyerId: data.buyerId,
+        buyerId,
         buyerName: data.buyerName,
         buyerPhone: data.buyerPhone,
         deliveryAddress: data.deliveryAddress,
@@ -222,7 +231,7 @@ router.post("/set", async (req, res) => {
         isAgriInput: data.isAgriInput,
         items: data.items || [],
         createdAt: data.createdAt || now,
-        updatedAt: now
+        updatedAt: now,
       }).onConflictDoUpdate({
         target: ordersTable.id,
         set: {
@@ -237,9 +246,78 @@ router.post("/set", async (req, res) => {
           paymentStatus: data.paymentStatus,
           isAgriInput: data.isAgriInput,
           items: data.items || [],
-          updatedAt: now
-        }
+          updatedAt: now,
+        },
       });
+      return res.json({ success: true });
+    }
+
+    if (collection === "sync_state" && !String(docId).startsWith(`${sessionUid}_`)) {
+      return res.status(403).json({ error: "Forbidden: Cannot modify other users' sync state." });
+    }
+
+    if (collection === "users") {
+      const normalizedEmail = data.email !== undefined ? normalizeEmailKey(data.email) : undefined;
+      const normalizedPhone = data.phone !== undefined ? formatCanonicalPhone(data.phone) : undefined;
+
+      const writeResult = await db.transaction(async (tx: any) => {
+        await acquireUserIdentityLock(tx);
+
+        const conflict = await findUserConflict(tx, {
+          phone: normalizedPhone,
+          email: normalizedEmail,
+          excludeDocId: docId,
+        });
+        if (conflict.phoneConflict || conflict.emailConflict) {
+          return { conflict };
+        }
+
+        const [existingRow] = await tx.select().from(appData).where(eq(appData.id, `users:${docId}`));
+        let existingData: any = {};
+        if (existingRow) {
+          try {
+            existingData = JSON.parse(existingRow.data);
+          } catch {}
+        }
+
+        const payload: any = {
+          ...existingData,
+          ...data,
+          uid: docId,
+          id: docId,
+          ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+          ...(data.email !== undefined ? { email: normalizedEmail || null } : {}),
+          pin:
+            data.pin !== undefined && data.pin !== null && String(data.pin) !== ""
+              ? data.pin
+              : existingData.pin,
+          updatedAt: now,
+        };
+
+        await tx.insert(appData).values({
+          id: `users:${docId}`,
+          collection: "users",
+          docId,
+          data: JSON.stringify(payload),
+          createdAt: existingData.createdAt || data.createdAt || now,
+          updatedAt: now,
+        }).onConflictDoUpdate({
+          target: appData.id,
+          set: {
+            data: JSON.stringify(payload),
+            updatedAt: now,
+          },
+        });
+
+        return { ok: true };
+      });
+
+      if ("conflict" in writeResult && writeResult.conflict) {
+        return res.status(409).json({
+          error: writeResult.conflict.error,
+          field: writeResult.conflict.field,
+        });
+      }
       return res.json({ success: true });
     }
 
@@ -249,25 +327,30 @@ router.post("/set", async (req, res) => {
       docId,
       data: JSON.stringify(data),
       createdAt: data.createdAt || now,
-      updatedAt: now
+      updatedAt: now,
     }).onConflictDoUpdate({
       target: appData.id,
       set: {
         data: JSON.stringify(data),
-        updatedAt: now
-      }
+        updatedAt: now,
+      },
     });
 
     res.json({ success: true });
   } catch (err: any) {
-    console.error("Error in /api/db/set:", err);
-    res.status(500).json({ error: err.message || "Database write failed" });
+    if (err?.code === "23505" || err?.cause?.code === "23505") {
+      const mapped = mapUserUniqueViolation(err);
+      return res.status(409).json({ error: mapped.error, field: mapped.field });
+    }
+    console.error("Error in /api/db/set:", err?.message || err);
+    res.status(500).json({ error: "Database write failed" });
   }
 });
 
 router.post("/add", async (req, res) => {
   try {
-    const { collection, data } = req.body;
+    const { collection, data } = req.body ?? {};
+    const sessionUid = req.header("x-session-uid")?.trim() || "";
     if (!collection || !data) {
       return res.status(400).json({ error: "Collection and data are required" });
     }
@@ -277,9 +360,13 @@ router.post("/add", async (req, res) => {
     const docData = { ...data, id: docId, uid: docId, createdAt: data.createdAt || now };
 
     if (collection === "products") {
+      const ownerId = data.supplierId || sessionUid;
+      if (ownerId !== sessionUid) {
+        return res.status(403).json({ error: "Forbidden: supplierId must match the signed-in user." });
+      }
       await db.insert(productsTable).values({
         id: docId,
-        supplierId: data.supplierId,
+        supplierId: ownerId,
         name: data.name,
         category: data.category,
         price: data.price,
@@ -292,7 +379,7 @@ router.post("/add", async (req, res) => {
         farmerName: data.farmerName,
         certified: data.certified,
         createdAt: docData.createdAt,
-        updatedAt: now
+        updatedAt: now,
       });
       return res.json({ success: true, id: docId });
     }
@@ -300,7 +387,7 @@ router.post("/add", async (req, res) => {
     if (collection === "orders") {
       await db.insert(ordersTable).values({
         id: docId,
-        buyerId: data.buyerId,
+        buyerId: data.buyerId || sessionUid,
         buyerName: data.buyerName,
         buyerPhone: data.buyerPhone,
         deliveryAddress: data.deliveryAddress,
@@ -313,8 +400,50 @@ router.post("/add", async (req, res) => {
         isAgriInput: data.isAgriInput,
         items: data.items || [],
         createdAt: docData.createdAt,
-        updatedAt: now
+        updatedAt: now,
       });
+      return res.json({ success: true, id: docId });
+    }
+
+    if (collection === "users") {
+      const normalizedEmail = data.email !== undefined ? normalizeEmailKey(data.email) : undefined;
+      const normalizedPhone = data.phone !== undefined ? formatCanonicalPhone(data.phone) : undefined;
+
+      const writeResult = await db.transaction(async (tx: any) => {
+        await acquireUserIdentityLock(tx);
+
+        const conflict = await findUserConflict(tx, {
+          phone: normalizedPhone,
+          email: normalizedEmail,
+        });
+        if (conflict.phoneConflict || conflict.emailConflict) {
+          return { conflict };
+        }
+
+        const payload = {
+          ...docData,
+          ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+          ...(data.email !== undefined ? { email: normalizedEmail || null } : {}),
+        };
+
+        await tx.insert(appData).values({
+          id: `users:${docId}`,
+          collection: "users",
+          docId,
+          data: JSON.stringify(payload),
+          createdAt: docData.createdAt,
+          updatedAt: now,
+        });
+
+        return { ok: true };
+      });
+
+      if ("conflict" in writeResult && writeResult.conflict) {
+        return res.status(409).json({
+          error: writeResult.conflict.error,
+          field: writeResult.conflict.field,
+        });
+      }
       return res.json({ success: true, id: docId });
     }
 
@@ -324,19 +453,24 @@ router.post("/add", async (req, res) => {
       docId,
       data: JSON.stringify(docData),
       createdAt: docData.createdAt,
-      updatedAt: now
+      updatedAt: now,
     });
 
     res.json({ success: true, id: docId });
   } catch (err: any) {
-    console.error("Error in /api/db/add:", err);
-    res.status(500).json({ error: err.message || "Database write failed" });
+    if (err?.code === "23505" || err?.cause?.code === "23505") {
+      const mapped = mapUserUniqueViolation(err);
+      return res.status(409).json({ error: mapped.error, field: mapped.field });
+    }
+    console.error("Error in /api/db/add:", err?.message || err);
+    res.status(500).json({ error: "Database write failed" });
   }
 });
 
 router.post("/update", async (req, res) => {
   try {
-    const { collection, docId, data } = req.body;
+    const { collection, docId, data } = req.body ?? {};
+    const sessionUid = req.header("x-session-uid")?.trim() || "";
     if (!collection || !docId || !data) {
       return res.status(400).json({ error: "Collection, docId and data are required" });
     }
@@ -344,7 +478,6 @@ router.post("/update", async (req, res) => {
     const now = new Date().toISOString();
 
     if (collection === "products") {
-      const sessionUid = req.header("x-session-uid")?.trim();
       const [existing] = await db.select().from(productsTable).where(eq(productsTable.id, docId));
       if (!existing) return res.status(404).json({ error: "Not found" });
       if (!sessionUid || existing.supplierId !== sessionUid) {
@@ -365,7 +498,7 @@ router.post("/update", async (req, res) => {
         description: merged.description,
         farmerName: merged.farmerName,
         certified: merged.certified,
-        updatedAt: now
+        updatedAt: now,
       }).where(eq(productsTable.id, docId));
       return res.json({ success: true });
     }
@@ -373,13 +506,16 @@ router.post("/update", async (req, res) => {
     if (collection === "orders") {
       const [existing] = await db.select().from(ordersTable).where(eq(ordersTable.id, docId));
       if (!existing) return res.status(404).json({ error: "Not found" });
+      if (!sessionUid || (existing.buyerId !== sessionUid && existing.supplierId !== sessionUid)) {
+        return res.status(403).json({ error: "Forbidden: Only the buyer or supplier can update this order." });
+      }
 
       const merged = { ...existing, ...data };
       await db.update(ordersTable).set({
         buyerName: merged.buyerName,
         buyerPhone: merged.buyerPhone,
         deliveryAddress: merged.deliveryAddress,
-        supplierId: merged.supplierId,
+        supplierId: existing.supplierId,
         totalAmount: merged.totalAmount,
         isGroupBuy: merged.isGroupBuy,
         societyCode: merged.societyCode,
@@ -387,8 +523,73 @@ router.post("/update", async (req, res) => {
         paymentStatus: merged.paymentStatus,
         isAgriInput: merged.isAgriInput,
         items: merged.items,
-        updatedAt: now
+        updatedAt: now,
       }).where(eq(ordersTable.id, docId));
+      return res.json({ success: true });
+    }
+
+    if (collection === "users") {
+      const normalizedEmail = data.email !== undefined ? normalizeEmailKey(data.email) : undefined;
+      const normalizedPhone = data.phone !== undefined ? formatCanonicalPhone(data.phone) : undefined;
+
+      const writeResult = await db.transaction(async (tx: any) => {
+        await acquireUserIdentityLock(tx);
+
+        if (normalizedPhone || normalizedEmail) {
+          const conflict = await findUserConflict(tx, {
+            phone: normalizedPhone,
+            email: normalizedEmail,
+            excludeDocId: docId,
+          });
+          if (conflict.phoneConflict || conflict.emailConflict) {
+            return { conflict };
+          }
+        }
+
+        const [existingRow] = await tx.select().from(appData).where(eq(appData.id, `users:${docId}`));
+        let existingData: any = {};
+        if (existingRow) {
+          try {
+            existingData = JSON.parse(existingRow.data);
+          } catch {}
+        }
+
+        const merged = {
+          ...existingData,
+          ...data,
+          ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+          ...(data.email !== undefined ? { email: normalizedEmail || null } : {}),
+          pin:
+            data.pin !== undefined && data.pin !== null && String(data.pin) !== ""
+              ? data.pin
+              : existingData.pin,
+          updatedAt: now,
+        };
+
+        await tx.insert(appData).values({
+          id: `users:${docId}`,
+          collection: "users",
+          docId,
+          data: JSON.stringify(merged),
+          createdAt: merged.createdAt || now,
+          updatedAt: now,
+        }).onConflictDoUpdate({
+          target: appData.id,
+          set: {
+            data: JSON.stringify(merged),
+            updatedAt: now,
+          },
+        });
+
+        return { ok: true };
+      });
+
+      if ("conflict" in writeResult && writeResult.conflict) {
+        return res.status(409).json({
+          error: writeResult.conflict.error,
+          field: writeResult.conflict.field,
+        });
+      }
       return res.json({ success: true });
     }
 
@@ -397,7 +598,7 @@ router.post("/update", async (req, res) => {
     if (existing) {
       try {
         mergedData = { ...JSON.parse(existing.data), ...data };
-      } catch (_) {}
+      } catch {}
     }
 
     await db.insert(appData).values({
@@ -406,31 +607,35 @@ router.post("/update", async (req, res) => {
       docId,
       data: JSON.stringify(mergedData),
       createdAt: mergedData.createdAt || now,
-      updatedAt: now
+      updatedAt: now,
     }).onConflictDoUpdate({
       target: appData.id,
       set: {
         data: JSON.stringify(mergedData),
-        updatedAt: now
-      }
+        updatedAt: now,
+      },
     });
 
     res.json({ success: true });
   } catch (err: any) {
-    console.error("Error in /api/db/update:", err);
-    res.status(500).json({ error: err.message || "Database write failed" });
+    if (err?.code === "23505" || err?.cause?.code === "23505") {
+      const mapped = mapUserUniqueViolation(err);
+      return res.status(409).json({ error: mapped.error, field: mapped.field });
+    }
+    console.error("Error in /api/db/update:", err?.message || err);
+    res.status(500).json({ error: "Database write failed" });
   }
 });
 
 router.post("/delete", async (req, res) => {
   try {
-    const { collection, docId } = req.body;
+    const { collection, docId } = req.body ?? {};
+    const sessionUid = req.header("x-session-uid")?.trim() || "";
     if (!collection || !docId) {
       return res.status(400).json({ error: "Collection and docId are required" });
     }
 
     if (collection === "products") {
-      const sessionUid = req.header("x-session-uid")?.trim();
       const [existing] = await db.select().from(productsTable).where(eq(productsTable.id, docId));
       if (!existing) return res.status(404).json({ error: "Not found" });
       if (!sessionUid || existing.supplierId !== sessionUid) {
@@ -441,16 +646,25 @@ router.post("/delete", async (req, res) => {
     }
 
     if (collection === "orders") {
+      const [existing] = await db.select().from(ordersTable).where(eq(ordersTable.id, docId));
+      if (!existing) return res.status(404).json({ error: "Not found" });
+      if (!sessionUid || (existing.buyerId !== sessionUid && existing.supplierId !== sessionUid)) {
+        return res.status(403).json({ error: "Forbidden: Only the buyer or supplier can delete this order." });
+      }
       await db.delete(ordersTable).where(eq(ordersTable.id, docId));
       return res.json({ success: true });
+    }
+
+    if (collection === "users" && docId !== sessionUid) {
+      return res.status(403).json({ error: "Forbidden: Cannot delete another user's account." });
     }
 
     await db.delete(appData).where(and(eq(appData.collection, collection), eq(appData.docId, docId)));
 
     res.json({ success: true });
   } catch (err: any) {
-    console.error("Error in /api/db/delete:", err);
-    res.status(500).json({ error: err.message || "Database delete failed" });
+    console.error("Error in /api/db/delete:", err?.message || err);
+    res.status(500).json({ error: "Database delete failed" });
   }
 });
 

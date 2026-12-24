@@ -1,6 +1,8 @@
 import { Router } from "express";
 import crypto from "crypto";
 import rateLimit from "express-rate-limit";
+import { db } from "../../src/db/index.js";
+import { findUserConflict } from "../utils/users";
 
 const router = Router();
 
@@ -24,7 +26,7 @@ const otpSendLimiter = rateLimit({
 
 const otpVerifyLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 10,
+  max: 12,
   standardHeaders: true,
   legacyHeaders: false,
   validate: {
@@ -35,21 +37,30 @@ const otpVerifyLimiter = rateLimit({
   message: { error: "Too many verification attempts. Please wait a minute." },
 });
 
-function sanitizePhoneForOtp(phone: string): string {
-  if (!phone) return "";
-  let clean = phone.replace(/\D/g, "");
-  if (clean.length > 10 && clean.startsWith("91")) {
-    clean = clean.substring(2);
-  }
-  return clean;
-}
-
 function sanitizeEmail(email: string): string {
   return String(email || "").trim().toLowerCase();
 }
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function normalizePhone(rawPhone: string): string {
+  const trimmed = String(rawPhone || "").trim();
+  let digits = trimmed.replace(/\D/g, "");
+  if (trimmed.startsWith("+")) {
+    return `+${digits}`;
+  }
+  if (digits.startsWith("0")) {
+    digits = digits.slice(1);
+  }
+  if (digits.length === 10) {
+    return `+91${digits}`;
+  }
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return `+${digits}`;
+  }
+  return digits ? `+${digits}` : "";
 }
 
 function cleanupExpiredOtps() {
@@ -60,6 +71,130 @@ function cleanupExpiredOtps() {
     }
   }
 }
+
+function getFirebaseWebConfig() {
+  const apiKey = (process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || "").trim();
+  const authDomain = (
+    process.env.FIREBASE_AUTH_DOMAIN ||
+    process.env.VITE_FIREBASE_AUTH_DOMAIN ||
+    ""
+  ).trim();
+  const projectId = (
+    process.env.FIREBASE_PROJECT_ID ||
+    process.env.VITE_FIREBASE_PROJECT_ID ||
+    ""
+  ).trim();
+  const appId = (process.env.FIREBASE_APP_ID || process.env.VITE_FIREBASE_APP_ID || "").trim();
+  const messagingSenderId = (
+    process.env.FIREBASE_MESSAGING_SENDER_ID ||
+    process.env.VITE_FIREBASE_MESSAGING_SENDER_ID ||
+    ""
+  ).trim();
+  const storageBucket = (
+    process.env.FIREBASE_STORAGE_BUCKET ||
+    process.env.VITE_FIREBASE_STORAGE_BUCKET ||
+    ""
+  ).trim();
+
+  if (!apiKey || !authDomain || !projectId || !appId) {
+    return null;
+  }
+
+  return {
+    apiKey,
+    authDomain,
+    projectId,
+    appId,
+    ...(messagingSenderId ? { messagingSenderId } : {}),
+    ...(storageBucket ? { storageBucket } : {}),
+  };
+}
+
+function getPhoneOtpMode(): "sandbox" | "firebase" {
+  const raw = String(process.env.PHONE_OTP_MODE || "sandbox").trim().toLowerCase();
+  return raw === "firebase" ? "firebase" : "sandbox";
+}
+
+// Public OTP mode & config endpoint so switching sandbox <-> firebase requires only an env change
+router.get("/config", (_req, res) => {
+  const phoneMode = getPhoneOtpMode();
+  const firebaseConfig = phoneMode === "firebase" ? getFirebaseWebConfig() : null;
+  return res.json({
+    phoneMode,
+    emailMode: process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL ? "brevo" : "unconfigured",
+    firebaseConfigured: Boolean(firebaseConfig),
+  });
+});
+
+// Public Firebase Web config so Render env vars work without a Vite rebuild.
+// Note: Firebase Web API keys are public client identifiers, not server secrets.
+router.get("/firebase-config", (_req, res) => {
+  const config = getFirebaseWebConfig();
+  if (!config) {
+    return res.status(503).json({
+      configured: false,
+      error:
+        "Firebase Phone Auth is not configured. Set FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, and FIREBASE_APP_ID.",
+    });
+  }
+  return res.json({ configured: true, config });
+});
+
+// Verify a Firebase Phone Auth ID token via Identity Toolkit REST API
+router.post("/verify-firebase-token", otpVerifyLimiter, async (req, res) => {
+  try {
+    const { idToken, phone } = req.body ?? {};
+    if (!idToken || typeof idToken !== "string") {
+      return res.status(400).json({ error: "Firebase ID token is required." });
+    }
+
+    const config = getFirebaseWebConfig();
+    if (!config) {
+      return res.status(503).json({
+        error: "Firebase Phone Auth is not configured on the server.",
+      });
+    }
+
+    const lookupRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(config.apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+
+    const lookupData: any = await lookupRes.json().catch(() => ({}));
+    if (!lookupRes.ok || !Array.isArray(lookupData?.users) || lookupData.users.length === 0) {
+      return res.status(401).json({
+        error: lookupData?.error?.message || "Invalid or expired Firebase phone verification.",
+      });
+    }
+
+    const user = lookupData.users[0];
+    const verifiedPhone = normalizePhone(String(user?.phoneNumber || ""));
+    if (!verifiedPhone) {
+      return res.status(400).json({ error: "No verified phone number found in Firebase token." });
+    }
+
+    if (phone && normalizePhone(String(phone)) !== verifiedPhone) {
+      return res.status(400).json({
+        error: "Verified phone number does not match the number entered.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      channel: "sms",
+      phoneNumber: verifiedPhone,
+      firebaseUid: user.localId,
+      message: "Phone verified successfully!",
+    });
+  } catch (err: any) {
+    console.error("Error in /api/otp/verify-firebase-token:", err?.message || err);
+    return res.status(500).json({ error: "Failed to verify Firebase phone token." });
+  }
+});
 
 async function sendBrevoEmailOtp(
   toEmail: string,
@@ -126,259 +261,95 @@ async function sendBrevoEmailOtp(
   }
 }
 
-async function sendFast2SMS(tenDigitPhone: string, body: string): Promise<{ success: boolean; error?: string }> {
-  const apiKey = process.env.FAST2SMS_API_KEY;
-  if (!apiKey) {
-    return { success: false, error: "FAST2SMS_API_KEY is not configured." };
-  }
-
+router.post("/send", otpSendLimiter, async (req, res) => {
   try {
-    const response = await fetch("https://www.fast2sms.com/dev/bulkV2", {
-      method: "POST",
-      headers: {
-        Authorization: apiKey,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        route: "q",
-        message: body,
-        numbers: tenDigitPhone,
-      }),
-    });
+    const { email, phone, name, channel } = req.body ?? {};
+    cleanupExpiredOtps();
 
-    const data: any = await response.json().catch(() => ({}));
-    if (response.ok && data?.return === true) {
-      return { success: true };
-    }
-
-    const message = Array.isArray(data?.message)
-      ? data.message.join(", ")
-      : data?.message || `Fast2SMS HTTP ${response.status}`;
-    console.error(`Fast2SMS Error: ${response.status} - ${message}`);
-    return { success: false, error: message };
-  } catch (err: any) {
-    console.error("Error calling Fast2SMS API:", err);
-    return { success: false, error: err.message || String(err) };
-  }
-}
-
-router.get("/phone-email-config", (_req, res) => {
-  const clientId = process.env.PHONE_EMAIL_CLIENT_ID?.trim() || "";
-  res.json({
-    enabled: Boolean(clientId),
-    clientId: clientId || null,
-  });
-});
-
-router.post("/verify-phone-email", otpVerifyLimiter, async (req, res) => {
-  try {
-    const { userJsonUrl, expectedPhone } = req.body ?? {};
-    if (typeof userJsonUrl !== "string" || !userJsonUrl.trim()) {
-      return res.status(400).json({ error: "Missing Phone.email verification URL." });
-    }
-
-    let parsed: URL;
-    try {
-      parsed = new URL(userJsonUrl.trim());
-    } catch {
-      return res.status(400).json({ error: "Invalid verification URL format." });
-    }
-
-    // Strict SSRF allowlist: only fetch from official Phone.email HTTPS JSON host
-    if (parsed.protocol !== "https:" || parsed.hostname !== "user.phone.email") {
-      return res.status(400).json({ error: "Untrusted verification URL host." });
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-    let response: Response;
-    try {
-      response = await fetch(parsed.toString(), { signal: controller.signal });
-    } finally {
-      clearTimeout(timer);
-    }
-
-    if (!response.ok) {
-      return res.status(502).json({ error: "Failed to verify phone token with Phone.email." });
-    }
-
-    const data = (await response.json()) as {
-      user_country_code?: string;
-      user_phone_number?: string;
-      user_first_name?: string;
-      user_last_name?: string;
-    };
-
-    const rawPhone = String(data?.user_phone_number || "").replace(/\D/g, "");
-    const countryCode = String(data?.user_country_code || "91").replace(/\D/g, "");
-    if (!rawPhone || rawPhone.length < 7) {
-      return res.status(400).json({ error: "Phone.email response did not contain a valid phone number." });
-    }
-
-    if (typeof expectedPhone === "string" && expectedPhone.trim()) {
-      const expDigits = expectedPhone.replace(/\D/g, "");
-      if (expDigits.length >= 10 && rawPhone.slice(-10) !== expDigits.slice(-10)) {
+    // Sandbox SMS OTP mode (no real SMS sent — returns a clear test code for dev/testing)
+    if (channel === "sms") {
+      if (getPhoneOtpMode() !== "sandbox") {
         return res.status(400).json({
-          error: `Verified number (+${countryCode} ${rawPhone}) does not match the phone number you entered.`,
+          error: "Sandbox SMS OTP is disabled. Use Firebase Phone Auth to verify your phone number.",
+        });
+      }
+
+      const normalizedPhone = normalizePhone(String(phone || ""));
+      if (!/^\+[1-9]\d{9,14}$/.test(normalizedPhone)) {
+        return res.status(400).json({ error: "Please enter a valid 10-digit mobile number" });
+      }
+
+      if (req.body?.purpose !== "reset") {
+        const conflict = await findUserConflict(db, { phone: normalizedPhone });
+        if (conflict.phoneConflict) {
+          return res.status(409).json({
+            error: conflict.error || "An account with this phone number already exists.",
+            field: "phone",
+          });
+        }
+      }
+
+      const otpCode = crypto.randomInt(100000, 1000000).toString();
+      const expiresAt = Date.now() + OTP_TTL_MS;
+      otpMemoryStore.set(`sms:${normalizedPhone}`, { code: otpCode, expiresAt, attempts: 0 });
+
+      return res.json({
+        success: true,
+        mode: "sandbox",
+        channel: "sms",
+        sandboxCode: otpCode,
+        message: "Sandbox test OTP generated (no real SMS sent).",
+      });
+    }
+
+    if (!email || typeof email !== "string" || !email.trim()) {
+      return res.status(400).json({ error: "A valid email address is required." });
+    }
+
+    const cleanedEmail = sanitizeEmail(email);
+    if (!isValidEmail(cleanedEmail)) {
+      return res.status(400).json({ error: "Please enter a valid email address" });
+    }
+
+    // Prevent sending signup OTP for an email that is already registered
+    if (req.body?.purpose !== "reset") {
+      const conflict = await findUserConflict(db, { email: cleanedEmail });
+      if (conflict.emailConflict) {
+        return res.status(409).json({
+          error: conflict.error || "An account with this email address is already registered.",
+          field: "email",
         });
       }
     }
-
-    return res.json({
-      success: true,
-      countryCode: `+${countryCode}`,
-      phoneNumber: rawPhone,
-      verifiedPhone: `+${countryCode}${rawPhone}`,
-    });
-  } catch (err: any) {
-    console.warn("[otp] Phone.email verification failed:", err?.message || err);
-    return res.status(500).json({ error: "Failed to verify phone number with Phone.email." });
-  }
-});
-
-async function sendTwilioSMS(toPhone: string, body: string): Promise<{ success: boolean; error?: string }> {
-  const accountSid = process.env.TWILIO_ACCOUNT_SID;
-  const authToken = process.env.TWILIO_AUTH_TOKEN;
-  const fromNumber = process.env.TWILIO_PHONE_NUMBER;
-
-  if (!accountSid || !authToken || !fromNumber) {
-    return { success: false, error: "Twilio credentials are not configured." };
-  }
-
-  let formattedTo = toPhone.replace(/\D/g, "");
-  if (formattedTo.length === 10) formattedTo = "91" + formattedTo;
-  if (!formattedTo.startsWith("+")) formattedTo = "+" + formattedTo;
-
-  const url = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
-  const authHeader = "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64");
-
-  const params = new URLSearchParams();
-  params.append("To", formattedTo);
-  params.append("From", fromNumber);
-  params.append("Body", body);
-
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        Authorization: authHeader,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: params.toString(),
-    });
-
-    if (response.ok) return { success: true };
-
-    const errText = await response.text();
-    let message = errText;
-    try {
-      const parsed = JSON.parse(errText);
-      message = parsed.message || errText;
-    } catch (_) {}
-    console.error(`Twilio SMS Error: ${response.status} - ${message}`);
-    return { success: false, error: message };
-  } catch (err: any) {
-    console.error("Error calling Twilio SMS API:", err);
-    return { success: false, error: err.message || String(err) };
-  }
-}
-
-router.post("/send", otpSendLimiter, async (req, res) => {
-  try {
-    const { phone, email, name } = req.body;
-    cleanupExpiredOtps();
 
     const otpCode = crypto.randomInt(100000, 1000000).toString();
     const expiresAt = Date.now() + OTP_TTL_MS;
-
-    // 1. Primary: Brevo Transactional Email OTP (300 free real emails/day)
-    if (email && typeof email === "string" && email.trim()) {
-      const cleanedEmail = sanitizeEmail(email);
-      if (!isValidEmail(cleanedEmail)) {
-        return res.status(400).json({ error: "Please enter a valid email address" });
-      }
-
-      const key = `email:${cleanedEmail}`;
-      otpMemoryStore.set(key, { code: otpCode, expiresAt, attempts: 0 });
-
-      if (process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL) {
-        const result = await sendBrevoEmailOtp(cleanedEmail, otpCode, typeof name === "string" ? name : undefined);
-        if (result.success) {
-          return res.json({
-            success: true,
-            mode: "brevo",
-            channel: "email",
-            message: "Verification code sent to your email!",
-          });
-        }
-        otpMemoryStore.delete(key);
-        return res.status(502).json({
-          error: `Failed to send verification email: ${result.error || "Unknown email error."}`,
-        });
-      }
-
-      otpMemoryStore.delete(key);
-      return res.status(503).json({
-        error: "Email OTP service is not configured. Set BREVO_API_KEY and BREVO_SENDER_EMAIL.",
-      });
-    }
-
-    // 2. Fallback SMS OTP: Fast2SMS → Twilio
-    if (!phone || typeof phone !== "string") {
-      return res.status(400).json({ error: "Email address or phone number is required" });
-    }
-
-    const sanitized = sanitizePhoneForOtp(phone);
-    if (sanitized.length < 10) {
-      return res.status(400).json({ error: "Please enter a valid 10-digit mobile number" });
-    }
-
-    const key = `phone:${sanitized}`;
+    const key = `email:${cleanedEmail}`;
     otpMemoryStore.set(key, { code: otpCode, expiresAt, attempts: 0 });
-    const messageBody = `Kisan Saathi: Your OTP verification code is ${otpCode}. Valid for 5 mins. Please do not share this code.`;
 
-    if (process.env.FAST2SMS_API_KEY) {
-      const result = await sendFast2SMS(sanitized, messageBody);
+    if (process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL) {
+      const result = await sendBrevoEmailOtp(
+        cleanedEmail,
+        otpCode,
+        typeof name === "string" ? name : undefined
+      );
       if (result.success) {
         return res.json({
           success: true,
-          mode: "fast2sms",
-          channel: "sms",
-          message: "Verification code sent to your phone!",
+          mode: "brevo",
+          channel: "email",
+          message: "Verification code sent to your email!",
         });
       }
       otpMemoryStore.delete(key);
       return res.status(502).json({
-        error: `Failed to deliver verification SMS: ${result.error || "Unknown delivery error."}`,
-      });
-    }
-
-    const isTwilioConfigured = !!(
-      process.env.TWILIO_ACCOUNT_SID &&
-      process.env.TWILIO_AUTH_TOKEN &&
-      process.env.TWILIO_PHONE_NUMBER
-    );
-
-    if (isTwilioConfigured) {
-      const result = await sendTwilioSMS(phone, messageBody);
-      if (result.success) {
-        return res.json({
-          success: true,
-          mode: "twilio",
-          channel: "sms",
-          message: "Verification code sent to your phone!",
-        });
-      }
-      otpMemoryStore.delete(key);
-      return res.status(502).json({
-        error: `Failed to deliver verification SMS: ${result.error || "Unknown delivery error."}`,
+        error: `Failed to send verification email: ${result.error || "Unknown email error."}`,
       });
     }
 
     otpMemoryStore.delete(key);
     return res.status(503).json({
-      error: "OTP service is not configured. Set BREVO_API_KEY, PHONE_EMAIL_CLIENT_ID, or FAST2SMS_API_KEY.",
+      error: "Email OTP service is not configured. Set BREVO_API_KEY and BREVO_SENDER_EMAIL.",
     });
   } catch (err: any) {
     console.error("Error in /api/otp/send:", err);
@@ -388,34 +359,74 @@ router.post("/send", otpSendLimiter, async (req, res) => {
 
 router.post("/verify", otpVerifyLimiter, async (req, res) => {
   try {
-    const { phone, email, code } = req.body;
-    if ((!phone && !email) || !code) {
-      return res.status(400).json({ error: "Target and verification code are required" });
+    const { email, phone, code, channel } = req.body ?? {};
+    const submitted = String(code || "").trim();
+
+    if (channel === "sms" || (!email && !!phone)) {
+      if (getPhoneOtpMode() !== "sandbox") {
+        return res.status(400).json({ error: "Sandbox SMS OTP is disabled." });
+      }
+      const normalizedPhone = normalizePhone(String(phone || ""));
+      if (!normalizedPhone || !submitted) {
+        return res.status(400).json({ error: "Phone number and verification code are required" });
+      }
+      const key = `sms:${normalizedPhone}`;
+      const stored = otpMemoryStore.get(key);
+      if (!stored) {
+        return res.status(400).json({ error: "No SMS OTP requested or it expired. Please tap Resend." });
+      }
+      if (stored.expiresAt < Date.now()) {
+        otpMemoryStore.delete(key);
+        return res.status(400).json({ error: "SMS verification code expired. Please request a new one." });
+      }
+      stored.attempts += 1;
+      if (stored.attempts > MAX_VERIFY_ATTEMPTS) {
+        otpMemoryStore.delete(key);
+        return res.status(429).json({ error: "Too many incorrect attempts. Please request a new OTP." });
+      }
+      const isMatch =
+        submitted.length === stored.code.length &&
+        crypto.timingSafeEqual(Buffer.from(submitted), Buffer.from(stored.code));
+      if (isMatch) {
+        otpMemoryStore.delete(key);
+        return res.json({
+          success: true,
+          mode: "sandbox",
+          channel: "sms",
+          message: "Phone verified (sandbox mode)!",
+        });
+      }
+      return res.status(400).json({ error: "Incorrect SMS verification code. Please check and try again." });
     }
 
-    const key =
-      email && typeof email === "string" && email.trim()
-        ? `email:${sanitizeEmail(email)}`
-        : `phone:${sanitizePhoneForOtp(String(phone || ""))}`;
+    if (!email || !code) {
+      return res.status(400).json({ error: "Email and verification code are required" });
+    }
 
+    const key = `email:${sanitizeEmail(String(email))}`;
     const stored = otpMemoryStore.get(key);
 
     if (!stored) {
-      return res.status(400).json({ error: "No code has been requested or it has expired. Please try again." });
+      return res
+        .status(400)
+        .json({ error: "No code has been requested or it has expired. Please try again." });
     }
 
     if (stored.expiresAt < Date.now()) {
       otpMemoryStore.delete(key);
-      return res.status(400).json({ error: "Verification code has expired. Please request a new one." });
+      return res
+        .status(400)
+        .json({ error: "Verification code has expired. Please request a new one." });
     }
 
     stored.attempts += 1;
     if (stored.attempts > MAX_VERIFY_ATTEMPTS) {
       otpMemoryStore.delete(key);
-      return res.status(429).json({ error: "Too many incorrect attempts. Please request a new OTP." });
+      return res
+        .status(429)
+        .json({ error: "Too many incorrect attempts. Please request a new OTP." });
     }
 
-    const submitted = String(code).trim();
     const isMatch =
       submitted.length === stored.code.length &&
       crypto.timingSafeEqual(Buffer.from(submitted), Buffer.from(stored.code));
@@ -424,11 +435,14 @@ router.post("/verify", otpVerifyLimiter, async (req, res) => {
       otpMemoryStore.delete(key);
       return res.json({
         success: true,
-        message: "Verified successfully!",
+        channel: "email",
+        message: "Email verified successfully!",
       });
     }
 
-    return res.status(400).json({ error: "Incorrect verification code. Please check and try again." });
+    return res
+      .status(400)
+      .json({ error: "Incorrect email verification code. Please check and try again." });
   } catch (err: any) {
     console.error("Error in /api/otp/verify:", err);
     res.status(500).json({ error: "Failed to verify code." });

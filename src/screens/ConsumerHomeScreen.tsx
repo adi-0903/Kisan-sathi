@@ -2,21 +2,45 @@ import React, { useState, useEffect } from 'react';
 import { dbClient } from '../lib/dbClient';
 import { useAuth, User } from '../lib/AuthContext';
 import { useSubscription } from '../lib/subscription';
-import { useNavigate } from 'react-router-dom';
-import { ShoppingBag, MapPin, Package, Clock, CheckCircle, Database, Search, Filter, ShieldCheck, Heart, User as UserIcon, HelpCircle, Users, Download, Plus, X, Sprout, TestTube, Bug, Wheat, Leaf, Store } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  ShoppingBag, MapPin, Clock, CheckCircle, Search, ShieldCheck,
+  User as UserIcon, Users, Download, Plus, Minus, X, Sprout, Leaf,
+  Sun, Moon, ArrowRight, ShoppingBasket, ChevronRight
+} from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { getLogoPngBase64 } from '../lib/pdfLogo';
-import { AmbientParticles, Tilt3DCard } from '../components/Motion3D';
-import { compressImageFile, isValidImageSrc } from '../lib/imageUtils';
-import { ImagePlus, Trash2 } from 'lucide-react';
+import { Tilt3DCard } from '../components/Motion3D';
+import { isValidImageSrc } from '../lib/imageUtils';
+import { useTheme } from '../lib/ThemeContext';
 
 export function ConsumerHomeScreen() {
   const { user } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const { isExpired, daysLeft } = useSubscription();
-  const [activeTab, setActiveTab] = useState<'shop' | 'orders' | 'agri_inputs'>('shop');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { isExpired } = useSubscription();
+  const initialTabParam = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState<'shop' | 'orders'>(() => (initialTabParam === 'orders' ? 'orders' : 'shop'));
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'orders' || tabParam === 'shop') {
+      setActiveTab(tabParam);
+    }
+  }, [searchParams]);
+
+  const switchTab = (tab: 'shop' | 'orders') => {
+    setActiveTab(tab);
+    if (tab === 'shop') {
+      searchParams.delete('tab');
+    } else {
+      searchParams.set('tab', tab);
+    }
+    setSearchParams(searchParams, { replace: true });
+  };
   const [products, setProducts] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [cart, setCart] = useState<{product: any, quantity: number}[]>([]);
@@ -35,40 +59,6 @@ export function ConsumerHomeScreen() {
   
   // Custom dialog notifications
   const [notification, setNotification] = useState<{message: string, isError?: boolean} | null>(null);
-
-  // Agri Inputs Management
-  const [agriInputs, setAgriInputs] = useState<any[]>([]);
-  const [incomingOrders, setIncomingOrders] = useState<any[]>([]);
-  const [agriInputsSubTab, setAgriInputsSubTab] = useState<'listings' | 'orders'>('listings');
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [editingInput, setEditingInput] = useState<any>(null);
-  const [isSupplierEnabled, setIsSupplierEnabled] = useState<boolean>(() => {
-    try {
-      return Boolean((user as any)?.isAgriSupplier || localStorage.getItem(`ks_supplier_mode_${user?.uid}`) === 'true');
-    } catch {
-      return false;
-    }
-  });
-  const [supplierShopName, setSupplierShopName] = useState<string>(() => {
-    try {
-      return (user as any)?.shopName || localStorage.getItem(`ks_supplier_shop_${user?.uid}`) || '';
-    } catch {
-      return '';
-    }
-  });
-  const [imageUploading, setImageUploading] = useState(false);
-  const [imageError, setImageError] = useState<string | null>(null);
-  const [newInput, setNewInput] = useState<any>({
-    name: '',
-    category: 'Seeds',
-    price: 0,
-    unit: 'kg',
-    quantity: 0,
-    description: '',
-    image: '',
-    status: 'Listed'
-  });
-
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const toastTimerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -104,31 +94,6 @@ export function ConsumerHomeScreen() {
       return () => unsub();
     }
   }, [activeTab]);
-
-  useEffect(() => {
-    if (user && activeTab === 'agri_inputs') {
-      const unsub = dbClient.subscribe('products', [
-        { field: 'supplierId', op: '==', value: user.uid },
-        { field: 'isAgriInput', op: '==', value: true }
-      ], (items) => {
-        setAgriInputs(items);
-      });
-      return () => unsub();
-    }
-  }, [user, activeTab]);
-
-  // Fetch incoming orders for agri inputs
-  useEffect(() => {
-    if (user && activeTab === 'agri_inputs' && agriInputsSubTab === 'orders') {
-      const unsub = dbClient.subscribe('orders', [
-        { field: 'supplierId', op: '==', value: user.uid },
-        { field: 'isAgriInput', op: '==', value: true }
-      ], (items) => {
-        setIncomingOrders(items);
-      });
-      return () => unsub();
-    }
-  }, [user, activeTab, agriInputsSubTab]);
 
   // Always subscribe buyer orders so the badge count and quota checks are accurate
   useEffect(() => {
@@ -301,123 +266,6 @@ export function ConsumerHomeScreen() {
       setIsSubmittingOrder(false);
     }
   };
-
-  // Agri Input Handlers
-  const handleEnableSupplierMode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) return;
-    const trimmedShop = supplierShopName.trim();
-    if (trimmedShop.length < 2) {
-      showNotification('Please enter your shop or business name.', true);
-      return;
-    }
-    try {
-      localStorage.setItem(`ks_supplier_mode_${user.uid}`, 'true');
-      localStorage.setItem(`ks_supplier_shop_${user.uid}`, trimmedShop);
-    } catch {}
-    setIsSupplierEnabled(true);
-    try {
-      await dbClient.update('users', user.uid, {
-        isAgriSupplier: true,
-        shopName: trimmedShop,
-      });
-    } catch {}
-    showNotification('Supplier mode activated!');
-  };
-
-  const handleInputImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImageError(null);
-    setImageUploading(true);
-    try {
-      const dataUrl = await compressImageFile(file, 640, 0.78);
-      setNewInput((prev: any) => ({ ...prev, image: dataUrl }));
-    } catch (err: any) {
-      setImageError(err?.message || 'Could not process image.');
-    } finally {
-      setImageUploading(false);
-      e.target.value = '';
-    }
-  };
-
-  const handleSaveAgriInput = async () => {
-    if (!newInput.name || !newInput.price || newInput.quantity === undefined || !user) return;
-    const cleanImage = isValidImageSrc(newInput.image) ? newInput.image.trim() : null;
-    const cleanDesc = (newInput.description || '').trim().slice(0, 280) || null;
-    const sellerLabel = (supplierShopName || user.name || 'Verified Supplier').trim();
-
-    try {
-      if (editingInput) {
-        await dbClient.update('products', editingInput.id, {
-          name: newInput.name.trim(),
-          category: newInput.category || 'Seeds',
-          price: Number(newInput.price),
-          unit: newInput.unit || 'kg',
-          quantity: Number(newInput.quantity),
-          description: cleanDesc,
-          image: cleanImage,
-          farmerName: sellerLabel,
-        });
-      } else {
-        await dbClient.add('products', {
-          supplierId: user.uid,
-          name: newInput.name.trim(),
-          category: newInput.category || 'Seeds',
-          price: Number(newInput.price),
-          unit: newInput.unit || 'kg',
-          quantity: Number(newInput.quantity),
-          description: cleanDesc,
-          image: cleanImage,
-          farmerName: sellerLabel,
-          isAgriInput: true,
-          status: 'Listed',
-          createdAt: new Date().toISOString()
-        });
-      }
-
-      setShowAddModal(false);
-      setEditingInput(null);
-      setImageError(null);
-      setNewInput({
-        name: '',
-        category: 'Seeds',
-        price: 0,
-        unit: 'kg',
-        quantity: 0,
-        description: '',
-        image: '',
-        status: 'Listed'
-      });
-      showNotification('Agri input saved successfully');
-    } catch (e) {
-      console.error(e);
-      showNotification('Error saving agri input', true);
-    }
-  };
-
-  const handleDeleteAgriInput = async (id: string) => {
-    if (window.confirm('Are you sure you want to delete this listing?')) {
-      try {
-        await dbClient.delete('products', id);
-        showNotification('Listing deleted');
-      } catch (e) {
-        console.error(e);
-        showNotification('Error deleting listing', true);
-      }
-    }
-  };
-
-  const handleToggleAgriInputStock = async (p: any) => {
-    try {
-      await dbClient.update('products', p.id, {
-        status: p.status === 'Listed' ? 'Out of Stock' : 'Listed'
-      });
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
   // Filter products by search and category list
   const filteredProducts = products.filter(p => {
     const matchesSearch = p.name?.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -427,7 +275,14 @@ export function ConsumerHomeScreen() {
     return matchesSearch && matchesCategory;
   });
 
-  const categories = ['All', 'Vegetables', 'Fruits', 'Grains', 'Dairy'];
+  const categories = ['All', 'Vegetables', 'Fruits', 'Dairy', 'Grains'];
+  const liveFarmsCount = new Set(products.map(p => p.supplierId).filter(Boolean)).size;
+  const hour = new Date().getHours();
+  const greetingText = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
+  const rawFirstName = (user?.name || '').trim().split(/\s+/)[0] || 'Friend';
+  const displayFirstName = rawFirstName.charAt(0).toUpperCase() + rawFirstName.slice(1);
+  const locationLabel = [user?.village, user?.city || user?.district].filter(Boolean).join(', ') || 'Set Location';
+  const cartItemCount = cart.reduce((s, i) => s + i.quantity, 0);
 
   const generateOrderBill = async (order: any) => {
     const doc = new jsPDF();
@@ -525,198 +380,384 @@ export function ConsumerHomeScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7FAF3] dark:bg-[#101410] pb-28">
+    <div className="min-h-screen bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] pb-36">
       {/* Toast Notification Container */}
       <AnimatePresence>
         {notification && (
           <motion.div
             role={notification.isError ? 'alert' : 'status'}
             aria-live="polite"
-            initial={{ opacity: 0, y: -50 }}
+            initial={{ opacity: 0, y: -40 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9 }}
+            exit={{ opacity: 0, scale: 0.92 }}
             className="fixed top-4 left-4 right-4 z-[70] max-w-sm mx-auto"
           >
-            <div className={`p-4 rounded-xl shadow-lg border text-sm font-bold flex items-center space-x-2 ${notification.isError ? 'bg-red-50 text-red-600 border-red-100' : 'bg-emerald-50 text-emerald-800 border-emerald-100'}`}>
-              <ShieldCheck size={18} className={notification.isError ? 'text-red-500' : 'text-emerald-600'} />
+            <div className={`px-4 py-3 rounded-2xl shadow-xl border text-xs font-bold flex items-center gap-2.5 backdrop-blur-md ${notification.isError ? 'bg-red-50/95 text-[#BA1A1A] border-red-200 dark:bg-red-950/90 dark:text-red-200 dark:border-red-900' : 'bg-[#FFFFFF]/95 text-[#005223] border-[#236B38]/25 dark:bg-[#191D18]/95 dark:text-[#8ED799] dark:border-[#8ED799]/30'}`}>
+              <ShieldCheck size={16} className={notification.isError ? 'text-[#BA1A1A] dark:text-red-300' : 'text-[#005223] dark:text-[#8ED799]'} />
               <span>{notification.message}</span>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <header className="ks-aurora-hero shadow-lg text-white rounded-b-[30px] overflow-hidden relative">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 ks-dot-grid opacity-50" />
-        <AmbientParticles count={10} />
-        <div className="absolute top-0 right-0 w-36 h-36 bg-[#FEB64D]/22 rounded-full blur-2xl ks-float-slow" />
-
-        <div className="px-4 pt-6 pb-5 relative z-10">
-          <div className="flex justify-between items-center mb-1">
-            <span className="text-[10px] uppercase font-bold tracking-widest text-[#9FE9A9] bg-white/10 px-2.5 py-1 rounded-full">Consumer Storefront</span>
-            <span className="text-xs font-semibold text-emerald-100 flex items-center gap-1">
-              <MapPin size={12} className="text-[#FEB64D]" aria-hidden="true" /> {user?.village || 'India'}
+      {/* Stitch V2 Compact Refined Sticky Top Bar */}
+      <header className="sticky top-0 z-30 bg-[#F7FAF3]/92 dark:bg-[#101410]/92 backdrop-blur-xl border-b border-[#BFC9BD]/70 dark:border-[#404940]/80 px-4 pt-4 pb-3 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex flex-col min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#005223] dark:text-[#8ED799]">
+              KisanSaathi Fresh
             </span>
-          </div>
-
-          <h1 className="text-2xl font-display font-bold tracking-tight mt-2">KisanSaathi Fresh</h1>
-          <p className="text-xs text-emerald-100/90 mt-1">Direct-from-farm organic produce from local farmers</p>
-
-          <div role="tablist" aria-label="Marketplace sections" className="grid grid-cols-3 gap-1 bg-black/20 backdrop-blur-md rounded-2xl p-1 mt-4 border border-white/10">
+            <h1 className="font-display text-[22px] leading-tight text-[#181D18] dark:text-[#E0E4DC] truncate">
+              {greetingText}, {displayFirstName}
+            </h1>
             <button
               type="button"
-              role="tab"
-              aria-selected={activeTab === 'shop'}
-              onClick={() => setActiveTab('shop')}
-              className={`py-2.5 px-1 text-[11px] font-bold rounded-xl transition-all whitespace-nowrap ${activeTab === 'shop' ? 'bg-white text-[#005223] shadow-sm' : 'text-emerald-100 hover:text-white'}`}
+              onClick={() => navigate('/profile')}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#404940] dark:text-[#BFC9BD] hover:text-[#005223] dark:hover:text-[#8ED799] self-start mt-0.5 transition-colors max-w-full"
             >
-              Shop
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'orders'}
-              onClick={() => setActiveTab('orders')}
-              className={`py-2.5 px-1 text-[11px] font-bold rounded-xl transition-all whitespace-nowrap ${activeTab === 'orders' ? 'bg-white text-[#005223] shadow-sm' : 'text-emerald-100 hover:text-white'}`}
-            >
-              Orders ({orders.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'agri_inputs'}
-              onClick={() => setActiveTab('agri_inputs')}
-              className={`py-2.5 px-1 text-[11px] font-bold rounded-xl transition-all whitespace-nowrap ${activeTab === 'agri_inputs' ? 'bg-white text-[#005223] shadow-sm' : 'text-emerald-100 hover:text-white'}`}
-            >
-              Agri Inputs
+              <MapPin size={13} className="text-[#005223] dark:text-[#8ED799] shrink-0" aria-hidden="true" />
+              <span className="truncate">{locationLabel}</span>
+              <ChevronRight size={13} className="opacity-70 shrink-0" aria-hidden="true" />
             </button>
           </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.9 }}
+              onClick={toggleTheme}
+              aria-label="Toggle light or dark mode"
+              className="w-10 h-10 rounded-full bg-[#F1F5ED] dark:bg-[#1C211C] border border-[#BFC9BD]/80 dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] inline-flex items-center justify-center shrink-0"
+            >
+              {theme === 'dark' ? (
+                <Sun size={18} className="text-[#FEB64D]" />
+              ) : (
+                <Moon size={18} className="text-[#005223]" />
+              )}
+            </motion.button>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.92 }}
+              onClick={() => navigate('/profile')}
+              aria-label="Open consumer profile"
+              className="w-10 h-10 rounded-full border-2 border-[#005223] dark:border-[#8ED799] bg-[#005223] dark:bg-[#236B38] text-white font-display text-base inline-flex items-center justify-center shrink-0 shadow-xs"
+            >
+              {displayFirstName.charAt(0)}
+            </motion.button>
+          </div>
+        </div>
+
+        {/* Segmented Pill Switcher */}
+        <div
+          role="tablist"
+          aria-label="Consumer marketplace modes"
+          className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#ECEFE7] dark:bg-[#1C211C] border border-[#BFC9BD]/60 dark:border-[#404940]/70"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'shop'}
+            onClick={() => switchTab('shop')}
+            className={`min-h-[38px] px-2 rounded-full text-xs font-semibold flex items-center justify-center whitespace-nowrap transition-all ${
+              activeTab === 'shop'
+                ? 'bg-[#FFFFFF] dark:bg-[#2A3129] text-[#005223] dark:text-[#8ED799] shadow-xs font-bold'
+                : 'text-[#404940] dark:text-[#BFC9BD] hover:text-[#181D18] dark:hover:text-[#E0E4DC]'
+            }`}
+          >
+            Shop
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'orders'}
+            onClick={() => switchTab('orders')}
+            className={`min-h-[38px] px-2 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+              activeTab === 'orders'
+                ? 'bg-[#FFFFFF] dark:bg-[#2A3129] text-[#005223] dark:text-[#8ED799] shadow-xs font-bold'
+                : 'text-[#404940] dark:text-[#BFC9BD] hover:text-[#181D18] dark:hover:text-[#E0E4DC]'
+            }`}
+          >
+            <span>Orders</span>
+            {orders.length > 0 && (
+              <span className="text-[10px] font-bold font-tabular px-1.5 py-0.5 rounded-full bg-[#FEB64D] text-[#181D18]">
+                {orders.length}
+              </span>
+            )}
+          </button>
         </div>
       </header>
 
-      <main className="p-4 space-y-5">
+      <main className="px-4 py-4 flex flex-col gap-5">
         {activeTab === 'shop' && (
-          <div className="space-y-4">
-            {/* Search and Filters */}
-            <div className="space-y-3">
-              <div className="relative">
-                <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#404940] dark:text-[#BFC9BD]" />
+          <div className="flex flex-col gap-5">
+            {/* Stitch V2 Editorial Hero Banner Card */}
+            <motion.section
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+              aria-label="Fresh harvest and Society Cart"
+              className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#236B38] via-[#175B2E] to-[#00461E] dark:from-[#1B3A23] dark:via-[#142A1A] dark:to-[#0E1A11] text-white p-4 shadow-[0_14px_30px_-14px_rgba(0,82,35,0.45)] flex flex-col gap-3.5 border border-white/10 dark:border-[#8ED799]/15"
+            >
+              {/* Crisp Decorative Botanical Geometry */}
+              <svg aria-hidden="true" viewBox="0 0 180 180" className="absolute -right-6 -bottom-8 w-44 h-44 opacity-[0.18] pointer-events-none text-[#FEB64D]">
+                <circle cx="110" cy="110" r="64" fill="currentColor" />
+                <path d="M40 150 C50 85, 110 45, 160 35 C150 95, 110 140, 40 150 Z" fill="currentColor" opacity="0.55" />
+              </svg>
+              <div aria-hidden="true" className="absolute -top-10 -left-10 w-32 h-32 rounded-full bg-[#FEB64D]/22 blur-xl pointer-events-none" />
+
+              <div className="relative z-10 flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FEB64D] text-[#181D18] inline-flex items-center gap-1 whitespace-nowrap">
+                  <Sun size={12} strokeWidth={2.5} aria-hidden="true" />
+                  <span>Direct Farm Harvest</span>
+                </span>
+                <span className="text-[11px] font-bold font-tabular px-2.5 py-1 rounded-full bg-white text-[#005223] dark:bg-[#101410]/85 dark:text-[#8ED799] inline-flex items-center gap-1 whitespace-nowrap border border-transparent dark:border-[#8ED799]/25">
+                  <Leaf size={12} aria-hidden="true" />
+                  <span>{liveFarmsCount > 0 ? `${liveFarmsCount} ${liveFarmsCount === 1 ? 'Farm' : 'Farms'} Live` : `${products.length} Live`}</span>
+                </span>
+              </div>
+
+              <div className="relative z-10 flex flex-col gap-1 max-w-[270px]">
+                <h2 className="font-display text-[26px] leading-[1.12] tracking-tight text-white">
+                  Fresh from local farms
+                </h2>
+                <p className="text-xs text-white/90 leading-relaxed">
+                  Zero cold-storage, zero middlemen. Direct from verified growers near you.
+                </p>
+              </div>
+
+              {/* Society Cart CTA Strip inside Hero */}
+              <div className="relative z-10 rounded-xl bg-white dark:bg-[#191D18] text-[#181D18] dark:text-[#E0E4DC] p-3 flex items-center justify-between gap-2.5 shadow-sm border border-transparent dark:border-[#404940]">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-10 h-10 rounded-lg bg-[#FEB64D]/25 dark:bg-[#835400]/40 text-[#835400] dark:text-[#FEB64D] inline-flex items-center justify-center shrink-0">
+                    <Users size={18} aria-hidden="true" />
+                  </span>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-[13px] font-bold truncate">Society Cart • 15% OFF</span>
+                    <span className="text-[11px] text-[#404940] dark:text-[#BFC9BD] truncate">Pool orders with neighbors</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsGroupBuy(true);
+                    if (cart.length > 0) {
+                      setShowCheckout(true);
+                    } else {
+                      showNotification('Add produce to your cart to unlock 15% OFF Society Cart!');
+                    }
+                  }}
+                  className="min-h-[38px] px-3.5 rounded-lg bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
+                >
+                  <span>Pool</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </button>
+              </div>
+            </motion.section>
+
+            {/* Smart Search Bar + Category Chips */}
+            <section aria-label="Search and filter produce" className="flex flex-col gap-3">
+              <div className="relative flex items-center">
+                <Search size={18} className="absolute left-3.5 text-[#404940] dark:text-[#BFC9BD] pointer-events-none" aria-hidden="true" />
                 <input
-                  type="text"
+                  type="search"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
-                  placeholder="Search tomatoes, fresh cow milk, grains..."
-                  className="w-full min-h-[46px] bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/70 dark:placeholder:text-[#BFC9BD]/70 rounded-xl pl-10 pr-4 text-sm font-medium outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223]"
+                  placeholder="Search tomatoes, A2 milk, grains..."
+                  className="w-full min-h-[48px] bg-[#FFFFFF] dark:bg-[#191D18] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/70 dark:placeholder:text-[#BFC9BD]/70 rounded-xl pl-10 pr-4 text-sm font-medium outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] dark:focus:border-[#8ED799]"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-3 w-7 h-7 rounded-full bg-[#ECEFE7] dark:bg-[#272B26] text-[#404940] dark:text-[#BFC9BD] flex items-center justify-center"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
               </div>
 
               {/* Categories scroll */}
-              <div className="flex gap-2 overflow-x-auto no-scrollbar py-0.5">
-                {categories.map((cat) => (
-                  <button
-                    type="button"
-                    key={cat}
-                    onClick={() => setSelectedCategory(cat)}
-                    className={`whitespace-nowrap min-h-[36px] px-4 rounded-full text-xs font-bold border transition-all ${
-                      selectedCategory === cat
-                        ? 'bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] border-[#005223] dark:border-[#8ED799]'
-                        : 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#404940] dark:text-[#BFC9BD] border-[#BFC9BD]/80 dark:border-[#404940]'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
+              <div className="flex gap-2 overflow-x-auto no-scrollbar py-0.5" role="group" aria-label="Produce categories">
+                {categories.map((cat) => {
+                  const selected = selectedCategory === cat;
+                  return (
+                    <button
+                      type="button"
+                      key={cat}
+                      aria-pressed={selected}
+                      onClick={() => setSelectedCategory(cat)}
+                      className={`whitespace-nowrap min-h-[38px] px-4 rounded-full text-xs font-semibold border transition-all shrink-0 ${
+                        selected
+                          ? 'bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] border-[#005223] dark:border-[#8ED799] font-bold shadow-xs'
+                          : 'bg-[#FFFFFF] dark:bg-[#191D18] text-[#181D18] dark:text-[#E0E4DC] border-[#BFC9BD] dark:border-[#404940]'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
               </div>
-            </div>
+            </section>
 
-            {/* Products Grid */}
-            <div className="grid grid-cols-2 gap-3.5">
-              {filteredProducts.length === 0 ? (
-                <div className="col-span-2 text-center py-14 bg-[#FFFFFF] dark:bg-[#1C211C] rounded-3xl border border-dashed border-[#BFC9BD] dark:border-[#404940] p-6">
-                  <Package size={40} className="mx-auto text-[#404940] dark:text-[#BFC9BD] mb-3" />
-                  <h3 className="font-display text-base text-[#181D18] dark:text-[#E0E4DC]">No Farm Products Found</h3>
-                  <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-1 leading-relaxed">No produce matching your filter is currently available.</p>
-                </div>
-              ) : (
-                filteredProducts.map(p => (
-                  <Tilt3DCard key={p.id} maxTilt={8} className="ks-depth-card rounded-2xl p-3 flex flex-col justify-between">
-                    <div>
-                      <div className="relative mb-2.5">
-                        <img src={p.image} alt={p.name} className="w-full h-28 object-cover rounded-xl bg-[#ECEFE7] dark:bg-[#272B26]" />
-                        {p.certified && (
-                          <div className="absolute top-1.5 right-1.5 bg-[#005223] text-white text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center">
-                            <ShieldCheck size={9} className="mr-0.5" /> Organic
-                          </div>
-                        )}
-                        <div className="absolute bottom-1.5 left-1.5 bg-[#101410]/70 backdrop-blur-xs text-white text-[9px] font-bold px-2 py-0.5 rounded-full">
-                          {p.category}
-                        </div>
-                      </div>
+            {/* Elevated 2-Column Produce Grid */}
+            <section aria-label="Morning harvest produce" className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-xl text-[#181D18] dark:text-[#E0E4DC]">
+                  Morning Harvest
+                </h2>
+                <span className="text-[11px] font-bold text-[#005223] dark:text-[#8ED799] font-tabular">
+                  {filteredProducts.length} {filteredProducts.length === 1 ? 'item' : 'items'}
+                </span>
+              </div>
 
-                      <h3 className="font-display text-sm text-[#181D18] dark:text-[#E0E4DC] leading-snug truncate">{p.name}</h3>
-                      {p.description && (
-                        <p className="text-[10px] text-[#404940] dark:text-[#BFC9BD] mt-0.5 line-clamp-2 leading-normal">{p.description}</p>
-                      )}
-
-                      {p.farmerName && (
-                        <div className="flex items-center gap-1 mt-1.5 text-[10px] text-[#005223] dark:text-[#8ED799] font-semibold bg-[#236B38]/10 dark:bg-[#8ED799]/15 px-2 py-0.5 rounded-full w-max max-w-full truncate">
-                          <UserIcon size={9} />
-                          <span className="truncate">{p.farmerName.split(' ')[0]}</span>
-                        </div>
-                      )}
-                      {p.quantity !== undefined && p.quantity > 0 && (
-                        <div className="text-[10px] font-tabular text-[#404940] dark:text-[#BFC9BD] mt-1">
-                          {p.quantity} {p.unit} left
-                        </div>
-                      )}
+              <div className="grid grid-cols-2 gap-3 items-stretch">
+                {filteredProducts.length === 0 ? (
+                  <div className="col-span-2 text-center py-12 bg-[#FFFFFF] dark:bg-[#191D18] rounded-2xl border border-dashed border-[#BFC9BD] dark:border-[#404940] px-6">
+                    <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-[#F1F5ED] dark:bg-[#232B23] text-[#005223] dark:text-[#8ED799] flex items-center justify-center">
+                      <ShoppingBasket size={26} />
                     </div>
-
-                    <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-[#BFC9BD]/40 dark:border-[#404940]">
-                      <div className="text-base font-bold font-tabular text-[#005223] dark:text-[#8ED799]">
-                        ₹{p.price}<span className="text-[10px] font-normal text-[#404940] dark:text-[#BFC9BD] ml-0.5">/{p.unit}</span>
-                      </div>
-                      {p.status === 'Out of Stock' ? (
-                        <div className="text-[10px] font-bold text-[#BA1A1A] px-2 py-1 bg-red-50 dark:bg-red-950/40 rounded-full">Out</div>
+                    <h3 className="font-display text-base text-[#181D18] dark:text-[#E0E4DC]">
+                      {searchQuery || selectedCategory !== 'All' ? 'No Matching Produce' : 'Fresh Listings Coming Soon'}
+                    </h3>
+                    <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-1 leading-relaxed max-w-[260px] mx-auto">
+                      {searchQuery || selectedCategory !== 'All'
+                        ? 'Try another search term or switch back to All categories.'
+                        : 'Verified local farmers haven’t listed produce here yet. Check Local Farmers or subscribe for daily milk.'}
+                    </p>
+                    <div className="mt-4 flex items-center justify-center gap-2">
+                      {(searchQuery || selectedCategory !== 'All') ? (
+                        <button
+                          type="button"
+                          onClick={() => { setSearchQuery(''); setSelectedCategory('All'); }}
+                          className="min-h-[38px] px-4 rounded-full bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] text-xs font-bold"
+                        >
+                          Clear Filters
+                        </button>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => addToCart(p)}
-                          aria-label={`Add ${p.name} to cart`}
-                          className="w-9 h-9 rounded-full bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] flex items-center justify-center font-bold hover:brightness-110 active:scale-90 transition-all text-base"
+                          onClick={() => navigate('/directory')}
+                          className="min-h-[38px] px-4 rounded-full bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] text-xs font-bold inline-flex items-center gap-1"
                         >
-                          +
+                          <span>Browse Farmers</span>
+                          <ArrowRight size={13} />
                         </button>
                       )}
                     </div>
-                  </Tilt3DCard>
-                ))
-              )}
-            </div>
+                  </div>
+                ) : (
+                  filteredProducts.map(p => {
+                    const cartEntry = cart.find(item => item.product.id === p.id);
+                    const hasValidImg = isValidImageSrc(p.image);
+                    return (
+                      <Tilt3DCard
+                        key={p.id}
+                        maxTilt={7}
+                        className="h-full rounded-xl bg-[#FFFFFF] dark:bg-[#191D18] border border-[#BFC9BD]/85 dark:border-[#404940] overflow-hidden flex flex-col shadow-xs"
+                      >
+                        <div className="relative h-28 bg-gradient-to-br from-[#E6F1E3] via-[#F1F5ED] to-[#FEF4E1] dark:from-[#1B2A1E] dark:via-[#191D18] dark:to-[#241E14] flex items-center justify-center overflow-hidden">
+                          {hasValidImg ? (
+                            <img src={p.image} alt={p.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <div className="flex flex-col items-center justify-center gap-1 text-[#005223]/65 dark:text-[#8ED799]/65">
+                              <Sprout size={32} strokeWidth={1.6} />
+                              <span className="text-[10px] font-bold uppercase tracking-wider">{p.category || 'Fresh'}</span>
+                            </div>
+                          )}
+                          {p.certified ? (
+                            <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-white dark:bg-[#191D18] text-[#005223] dark:text-[#8ED799] text-[9.5px] font-bold shadow-xs inline-flex items-center gap-0.5">
+                              <ShieldCheck size={10} /> Organic
+                            </span>
+                          ) : (
+                            <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-white/92 dark:bg-[#101410]/85 text-[#181D18] dark:text-[#E0E4DC] text-[9.5px] font-bold shadow-xs">
+                              {p.category}
+                            </span>
+                          )}
+                        </div>
 
-            {/* Support Highlight Widget */}
-            <div className="bg-[#FEB64D]/15 dark:bg-[#FEB64D]/10 p-4 rounded-2xl border border-[#C4841D]/30 flex items-start gap-3 mt-2">
-              <div className="w-10 h-10 bg-[#FEB64D]/25 text-[#835400] dark:text-[#FEB64D] rounded-xl flex items-center justify-center shrink-0">
-                <Leaf size={18} />
+                        <div className="p-3 flex-1 flex flex-col justify-between gap-2.5">
+                          <div className="flex flex-col gap-0.5 min-w-0">
+                            <h3 className="text-[14px] font-semibold text-[#181D18] dark:text-[#E0E4DC] leading-snug truncate">
+                              {p.name}
+                            </h3>
+                            {p.farmerName && (
+                              <span className="text-[11px] text-[#404940] dark:text-[#BFC9BD] truncate inline-flex items-center gap-1">
+                                <UserIcon size={10} className="text-[#005223] dark:text-[#8ED799] shrink-0" />
+                                <span className="truncate">{p.farmerName}</span>
+                              </span>
+                            )}
+                            {p.quantity !== undefined && (
+                              <span className="text-[10px] font-bold font-tabular text-[#404940] dark:text-[#BFC9BD] mt-0.5">
+                                {p.quantity > 0 ? `${p.quantity} ${p.unit} left` : 'Out of stock'}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-[#BFC9BD]/40 dark:border-[#404940]">
+                            <div className="font-tabular leading-tight">
+                              <span className="text-[15px] font-bold text-[#181D18] dark:text-[#E0E4DC]">₹{p.price}</span>
+                              <span className="text-[10px] text-[#404940] dark:text-[#BFC9BD]">/{p.unit}</span>
+                            </div>
+
+                            {p.status === 'Out of Stock' || p.quantity === 0 ? (
+                              <span className="text-[10px] font-bold text-[#BA1A1A] dark:text-red-300 px-2 py-1 bg-red-50 dark:bg-red-950/40 rounded-md">
+                                Out
+                              </span>
+                            ) : cartEntry ? (
+                              <div className="inline-flex items-center rounded-lg bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] overflow-hidden shadow-xs">
+                                <button
+                                  type="button"
+                                  aria-label={`Remove one ${p.name}`}
+                                  onClick={() => removeFromCart(p.id)}
+                                  className="w-7 h-8 flex items-center justify-center active:bg-black/15"
+                                >
+                                  <Minus size={13} strokeWidth={2.5} />
+                                </button>
+                                <span className="text-xs font-bold font-tabular min-w-[18px] text-center">
+                                  {cartEntry.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Add one more ${p.name}`}
+                                  onClick={() => addToCart(p)}
+                                  className="w-7 h-8 flex items-center justify-center active:bg-black/15"
+                                >
+                                  <Plus size={13} strokeWidth={2.5} />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => addToCart(p)}
+                                aria-label={`Add ${p.name} to cart`}
+                                className="w-9 h-9 rounded-lg bg-[#E4F0E2] dark:bg-[#236B38]/60 text-[#005223] dark:text-[#9FE9A9] inline-flex items-center justify-center hover:bg-[#005223] hover:text-white dark:hover:bg-[#8ED799] dark:hover:text-[#003916] active:scale-90 transition-all"
+                              >
+                                <Plus size={18} strokeWidth={2.5} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </Tilt3DCard>
+                    );
+                  })
+                )}
               </div>
-              <div>
-                <h4 className="font-display text-sm text-[#835400] dark:text-[#FEB64D]">Direct From India's Soil</h4>
-                <p className="text-xs text-[#835400]/85 dark:text-[#FEB64D]/85 mt-0.5 leading-relaxed">
-                  100% of order totals go straight to verified local farmers with zero middlemen.
+            </section>
+
+            {/* Bottom Trust Strip */}
+            <section className="rounded-xl bg-[#F1F5ED] dark:bg-[#191D18] border border-[#BFC9BD]/80 dark:border-[#404940] p-4 flex items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-[#FEB64D]/25 dark:bg-[#835400]/40 text-[#835400] dark:text-[#FEB64D] flex items-center justify-center shrink-0">
+                <Leaf size={20} />
+              </div>
+              <div className="min-w-0">
+                <h4 className="font-display text-sm text-[#181D18] dark:text-[#E0E4DC]">Direct From India’s Soil</h4>
+                <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-0.5 leading-snug">
+                  100% of every order goes straight to verified local farmers — zero middlemen.
                 </p>
               </div>
-            </div>
-
-            {/* Society Cart Promo Widget */}
-            <div className="bg-gradient-to-r from-[#005223] to-[#236B38] p-4 rounded-2xl border border-[#236B38] flex items-center justify-between text-white">
-              <div>
-                <h4 className="font-display text-base flex items-center gap-1.5"><Package size={16} className="text-[#FEB64D]" /> Society Cart</h4>
-                <p className="text-xs text-[#E0E4DC]/90 mt-1 leading-relaxed max-w-[215px]">
-                  Pool orders with neighbors and get <span className="font-bold bg-[#FEB64D]/25 text-[#FEB64D] px-1.5 py-0.5 rounded">15% OFF</span> delivery.
-                </p>
-              </div>
-              <div className="bg-white/15 p-3 rounded-2xl shrink-0">
-                <Users size={22} className="text-white" />
-              </div>
-            </div>
+            </section>
           </div>
         )}
 
@@ -829,261 +870,35 @@ export function ConsumerHomeScreen() {
             )}
           </div>
         )}
-
-        {activeTab === 'agri_inputs' && (
-          <div className="space-y-4">
-            {!isSupplierEnabled && agriInputs.length === 0 ? (
-              <form
-                onSubmit={handleEnableSupplierMode}
-                className="bg-[#FFFFFF] dark:bg-[#191D18] rounded-2xl p-5 border border-[#BFC9BD]/80 dark:border-[#404940] space-y-4"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="w-11 h-11 rounded-xl bg-[#DCEEDC] dark:bg-[#16341E] text-[#005223] dark:text-[#8ED799] flex items-center justify-center shrink-0">
-                    <Store size={22} />
-                  </div>
-                  <div>
-                    <h3 className="font-display text-lg text-[#181D18] dark:text-[#E0E4DC]">
-                      Become an Agri-Input Supplier
-                    </h3>
-                    <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-0.5 leading-relaxed">
-                      Sell seeds, fertilizers, pesticides, or cattle feed directly to local farmers in the KisanSaathi Agri Shop.
-                    </p>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">
-                    Shop / Business Name *
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={supplierShopName}
-                    onChange={(e) => setSupplierShopName(e.target.value)}
-                    placeholder="e.g. Punjab Kisan Agro Store"
-                    className="w-full min-h-[46px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-4 text-sm text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:border-[#005223]"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full min-h-[48px] bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:text-[#003916] text-white font-semibold rounded-full text-sm transition-colors"
-                >
-                  Enable Supplier Mode
-                </button>
-              </form>
-            ) : (
-            <>
-            <div className="grid grid-cols-2 gap-1.5 bg-[#ECEFE7] dark:bg-[#272B26] p-1 rounded-2xl">
-              <button
-                type="button"
-                onClick={() => setAgriInputsSubTab('listings')}
-                className={`min-h-[40px] rounded-xl text-xs font-bold transition-all ${
-                  agriInputsSubTab === 'listings'
-                    ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#005223] dark:text-[#8ED799] shadow-xs'
-                    : 'text-[#404940] dark:text-[#BFC9BD]'
-                }`}
-              >
-                My Listings
-              </button>
-              <button
-                type="button"
-                onClick={() => setAgriInputsSubTab('orders')}
-                className={`min-h-[40px] rounded-xl text-xs font-bold transition-all ${
-                  agriInputsSubTab === 'orders'
-                    ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#005223] dark:text-[#8ED799] shadow-xs'
-                    : 'text-[#404940] dark:text-[#BFC9BD]'
-                }`}
-              >
-                Incoming Orders
-              </button>
-            </div>
-
-            {agriInputsSubTab === 'listings' && (
-              <>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingInput(null);
-                setImageError(null);
-                setNewInput({
-                  name: '',
-                  category: 'Seeds',
-                  price: 0,
-                  unit: 'kg',
-                  quantity: 0,
-                  description: '',
-                  image: '',
-                  status: 'Listed'
-                });
-                setShowAddModal(true);
-              }}
-              className="w-full min-h-[48px] bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:text-[#003916] text-white rounded-2xl flex items-center justify-center gap-2 text-sm font-bold transition-all"
-            >
-              <Plus size={18} />
-              <span>Add New Agri Input</span>
-            </button>
-
-            {agriInputs.length === 0 ? (
-              <div className="text-center py-12 px-6 bg-[#FFFFFF] dark:bg-[#1C211C] rounded-3xl border border-dashed border-[#BFC9BD] dark:border-[#404940]">
-                <Store size={36} className="mx-auto text-[#404940] dark:text-[#BFC9BD] mb-2.5" />
-                <h3 className="font-display text-base text-[#181D18] dark:text-[#E0E4DC]">No Agri Inputs Listed</h3>
-                <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-1">List seeds, fertilizers or feed to sell to farmers.</p>
-              </div>
-            ) : (
-              agriInputs.map(p => (
-                <div key={p.id} className="bg-[#FFFFFF] dark:bg-[#1C211C] rounded-2xl border border-[#BFC9BD]/80 dark:border-[#404940] overflow-hidden flex">
-                  <div className="w-24 relative flex-shrink-0 bg-[#F1F5ED] dark:bg-[#272B26] flex items-center justify-center">
-                    {p.image ? (
-                      <img src={p.image} alt={p.name} className="w-full h-full object-cover p-2 rounded-2xl" />
-                    ) : (
-                      <div className="text-[#005223] dark:text-[#8ED799]">
-                        {p.category === 'Fertilizers' && <Package size={32} />}
-                        {p.category === 'Seeds' && <Leaf size={32} />}
-                        {p.category === 'Pesticides' && <Bug size={32} />}
-                        {p.category === 'Feed' && <Wheat size={32} />}
-                        {!['Fertilizers', 'Seeds', 'Pesticides', 'Feed'].includes(p.category) && <Sprout size={32} />}
-                      </div>
-                    )}
-                    <div className="absolute top-1.5 left-1.5 bg-[#101410]/70 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">
-                      {p.status}
-                    </div>
-                  </div>
-                  <div className="p-3 flex-1 flex flex-col justify-between min-w-0">
-                    <div>
-                      <h3 className="font-display text-base text-[#181D18] dark:text-[#E0E4DC] leading-tight truncate">{p.name}</h3>
-                      {p.description && (
-                        <p className="text-[11px] text-[#404940] dark:text-[#BFC9BD] mt-0.5 line-clamp-1">{p.description}</p>
-                      )}
-                      <p className="text-xs font-tabular text-[#404940] dark:text-[#BFC9BD] mt-0.5">{p.category} • {p.quantity} {p.unit} left</p>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 mt-2 flex-wrap">
-                      <div className="text-base font-bold font-tabular text-[#005223] dark:text-[#8ED799]">
-                        ₹{p.price}<span className="text-xs text-[#404940] dark:text-[#BFC9BD] font-normal">/{p.unit}</span>
-                      </div>
-                      <div className="flex gap-1.5 flex-wrap justify-end">
-                        <button type="button" onClick={() => handleToggleAgriInputStock(p)} className={`px-2.5 py-1 text-[10px] font-bold rounded-lg ${p.status === 'Listed' ? 'bg-[#FEB64D]/25 text-[#835400] dark:text-[#FEB64D]' : 'bg-[#236B38]/12 text-[#005223] dark:text-[#8ED799]'}`}>
-                          {p.status === 'Listed' ? 'Out' : 'List'}
-                        </button>
-                        <button type="button" onClick={() => {
-                          setEditingInput(p);
-                          setImageError(null);
-                          setNewInput({
-                            name: p.name,
-                            category: p.category,
-                            price: p.price,
-                            unit: p.unit,
-                            quantity: p.quantity,
-                            description: p.description || '',
-                            image: p.image || '',
-                            status: p.status
-                          });
-                          setShowAddModal(true);
-                        }} className="px-2.5 py-1 bg-[#ECEFE7] dark:bg-[#272B26] text-[#181D18] dark:text-[#E0E4DC] text-[10px] font-bold rounded-lg">
-                          Edit
-                        </button>
-                        <button type="button" onClick={() => handleDeleteAgriInput(p.id)} className="px-2.5 py-1 bg-red-50 dark:bg-red-950/40 text-[#BA1A1A] dark:text-red-400 text-[10px] font-bold rounded-lg">
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-              </>
-            )}
-
-            {agriInputsSubTab === 'orders' && (
-              <div className="space-y-3.5">
-                {incomingOrders.length === 0 ? (
-                  <div className="text-center py-12 px-6 bg-[#FFFFFF] dark:bg-[#1C211C] rounded-3xl border border-dashed border-[#BFC9BD] dark:border-[#404940]">
-                    <ShoppingBag size={36} className="mx-auto text-[#404940] dark:text-[#BFC9BD] mb-2.5" />
-                    <h3 className="font-display text-base text-[#181D18] dark:text-[#E0E4DC]">No Orders Yet</h3>
-                    <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-1">Farmer orders for your agri inputs will appear here.</p>
-                  </div>
-                ) : (
-                  incomingOrders.map(o => (
-                    <div key={o.id} className="bg-[#FFFFFF] dark:bg-[#1C211C] rounded-2xl p-4 border border-[#BFC9BD]/80 dark:border-[#404940] flex flex-col gap-3">
-                      <div className="flex justify-between items-start pb-2 border-b border-[#BFC9BD]/40 dark:border-[#404940]">
-                        <div>
-                          <div className="text-[10px] font-bold font-tabular text-[#404940] dark:text-[#BFC9BD]">ORDER #{o.id?.slice(0, 8).toUpperCase()}</div>
-                          <div className="font-display text-sm text-[#181D18] dark:text-[#E0E4DC] mt-0.5">{o.buyerName || 'Farmer'}</div>
-                          <div className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-0.5"><MapPin size={10} className="inline mr-1" />{o.deliveryAddress}</div>
-                          {o.buyerPhone && <div className="text-xs text-[#005223] dark:text-[#8ED799] font-bold font-tabular mt-1">📞 {o.buyerPhone}</div>}
-                        </div>
-                        <div className="text-right shrink-0">
-                          <div className="font-display text-lg font-tabular text-[#005223] dark:text-[#8ED799]">₹{o.totalAmount}</div>
-                          <div className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold inline-block mt-1 ${
-                            o.status === 'Delivered' ? 'bg-[#236B38]/12 text-[#005223] dark:bg-[#8ED799]/15 dark:text-[#8ED799]' :
-                            o.status === 'Dispatched' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300' :
-                            o.status === 'Accepted' ? 'bg-[#FEB64D]/25 text-[#835400] dark:bg-[#FEB64D]/15 dark:text-[#FEB64D]' :
-                            'bg-[#ECEFE7] text-[#404940] dark:bg-[#272B26] dark:text-[#BFC9BD]'
-                          }`}>
-                            {o.status || 'Pending'}
-                          </div>
-                          <div className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold block mt-1 ${
-                            o.paymentStatus === 'Done' ? 'bg-[#236B38]/12 text-[#005223] dark:bg-[#8ED799]/15 dark:text-[#8ED799]' : 'bg-[#FEB64D]/25 text-[#835400] dark:bg-[#FEB64D]/15 dark:text-[#FEB64D]'
-                          }`}>
-                            Pay: {o.paymentStatus || 'Pending'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        {o.items?.map((item: any, idx: number) => (
-                          <div key={idx} className="flex justify-between text-xs">
-                            <span className="text-[#404940] dark:text-[#BFC9BD]">{item.productName} (x{item.quantity})</span>
-                            <span className="font-bold font-tabular text-[#181D18] dark:text-[#E0E4DC]">₹{item.price * item.quantity}</span>
-                          </div>
-                        ))}
-                      </div>
-
-                      {o.status !== 'Delivered' && (
-                        <div className="pt-2 flex gap-2 flex-wrap">
-                          {o.status === 'Pending' && (
-                            <button type="button" onClick={() => {
-                              dbClient.update('orders', o.id, { status: 'Accepted' });
-                            }} className="min-h-[40px] bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] text-xs font-bold px-3 rounded-xl flex-1 transition-colors">Accept</button>
-                          )}
-                          {o.status === 'Accepted' && (
-                            <button type="button" onClick={() => {
-                              dbClient.update('orders', o.id, { status: 'Dispatched' });
-                            }} className="min-h-[40px] bg-[#1A73E8] text-white text-xs font-bold px-3 rounded-xl flex-1 transition-colors">Dispatch</button>
-                          )}
-                          {o.status === 'Dispatched' && (
-                            <button type="button" onClick={() => {
-                              dbClient.update('orders', o.id, { status: 'Delivered', paymentStatus: 'Done' });
-                            }} className="min-h-[40px] bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] text-xs font-bold px-3 rounded-xl flex-1 transition-colors">Mark Delivered</button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-            </>
-            )}
-          </div>
-        )}
       </main>
 
-      {/* Cart FAB (leaves space for FloatingAIFab on the right) */}
+      {/* Stitch V2 Floating Cart Bar cleanly above floating bottom dock */}
       {cart.length > 0 && !showCheckout && activeTab === 'shop' && (
-        <div className="fixed bottom-20 left-0 right-0 pl-4 pr-20 z-40 max-w-md mx-auto">
+        <div className="fixed bottom-[94px] left-0 right-0 px-4 pr-20 z-30 max-w-md mx-auto">
           <motion.button
             type="button"
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             onClick={() => setShowCheckout(true)}
-            className="w-full bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] rounded-2xl p-3.5 shadow-xl flex items-center justify-between border border-[#FEB64D]/40"
+            className="w-full min-h-[56px] bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] rounded-2xl px-3.5 py-2 shadow-[0_14px_30px_-8px_rgba(0,82,35,0.55)] flex items-center justify-between gap-2.5 border border-[#FEB64D]/35"
           >
-            <div className="flex items-center gap-2.5">
-              <div className="bg-white/20 dark:bg-[#003916]/15 w-8 h-8 rounded-full flex items-center justify-center font-bold font-tabular text-sm">
-                {cart.reduce((s, i) => s + i.quantity, 0)}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-9 h-9 rounded-full bg-white/18 dark:bg-[#003916]/15 flex items-center justify-center shrink-0">
+                <ShoppingBasket size={18} />
+              </span>
+              <div className="flex flex-col text-left min-w-0">
+                <span className="text-xs font-bold font-tabular truncate">
+                  {cartItemCount} {cartItemCount === 1 ? 'item' : 'items'} • ₹{cartTotal.toLocaleString('en-IN')}
+                </span>
+                <span className="text-[10.5px] opacity-85 truncate">
+                  {applyGroupDiscount ? '15% Society Cart discount applied' : 'Tap to checkout or add Society code'}
+                </span>
               </div>
-              <span className="font-bold text-sm tracking-tight">View Cart &amp; Checkout</span>
             </div>
-            <div className="font-display font-tabular text-base">₹{cartTotal.toLocaleString('en-IN')}</div>
+            <span className="px-3 py-1.5 rounded-xl bg-white text-[#005223] dark:bg-[#101410] dark:text-[#8ED799] text-xs font-bold inline-flex items-center gap-1 shrink-0">
+              <span>Checkout</span>
+              <ArrowRight size={13} />
+            </span>
           </motion.button>
         </div>
       )}
@@ -1192,147 +1007,6 @@ export function ConsumerHomeScreen() {
           </motion.div>
         </div>
       )}
-      <AnimatePresence>
-        {showAddModal && (
-          <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
-            <motion.div
-              initial={{ opacity: 0, y: 80 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 80 }}
-              className="bg-[#FFFFFF] dark:bg-[#1C211C] w-full max-w-md rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl border-t sm:border border-[#BFC9BD]/70 dark:border-[#404940]"
-            >
-              <div className="flex justify-between items-center px-5 py-4 border-b border-[#BFC9BD]/50 dark:border-[#404940]">
-                <h3 className="font-display text-lg text-[#181D18] dark:text-[#E0E4DC]">{editingInput ? 'Edit Agri Input' : 'New Agri Input'}</h3>
-                <button type="button" onClick={() => setShowAddModal(false)} className="w-9 h-9 bg-[#F1F5ED] dark:bg-[#272B26] rounded-full text-[#404940] dark:text-[#BFC9BD] flex items-center justify-center">
-                  <X size={18} />
-                </button>
-              </div>
-
-              <form onSubmit={(e) => { e.preventDefault(); handleSaveAgriInput(); }} className="p-5 space-y-4 max-h-[75vh] overflow-y-auto safe-area-bottom">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Product Name</label>
-                  <input
-                    type="text"
-                    value={newInput.name}
-                    onChange={(e) => setNewInput({...newInput, name: e.target.value})}
-                    placeholder="e.g. Organic Urea (50kg)"
-                    className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] rounded-xl px-4 text-sm outline-none focus:border-[#005223]"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Category</label>
-                    <select
-                      value={newInput.category}
-                      onChange={(e) => setNewInput({...newInput, category: e.target.value})}
-                      className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] rounded-xl px-3 text-sm outline-none"
-                    >
-                      <option>Seeds</option>
-                      <option>Fertilizers</option>
-                      <option>Pesticides</option>
-                      <option>Feed</option>
-                      <option>Other</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Unit</label>
-                    <select
-                      value={newInput.unit}
-                      onChange={(e) => setNewInput({...newInput, unit: e.target.value})}
-                      className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] rounded-xl px-3 text-sm outline-none"
-                    >
-                      <option>kg</option>
-                      <option>gram</option>
-                      <option>liter</option>
-                      <option>ml</option>
-                      <option>bag</option>
-                      <option>packet</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Price (₹)</label>
-                    <input
-                      type="number"
-                      value={newInput.price || ''}
-                      onChange={(e) => setNewInput({...newInput, price: Number(e.target.value)})}
-                      placeholder="500"
-                      className="w-full min-h-[44px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] rounded-xl px-4 text-sm outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Quantity</label>
-                    <input
-                      type="number"
-                      value={newInput.quantity || ''}
-                      onChange={(e) => setNewInput({...newInput, quantity: Number(e.target.value)})}
-                      placeholder="10"
-                      className="w-full min-h-[44px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] rounded-xl px-4 text-sm outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Product Image</label>
-                  {isValidImageSrc(newInput.image) && (
-                    <div className="relative mb-2 rounded-xl overflow-hidden border border-[#BFC9BD] dark:border-[#404940] h-36 bg-[#F1F5ED] dark:bg-[#101410]">
-                      <img src={newInput.image} alt="Product preview" className="w-full h-full object-cover" />
-                      <button
-                        type="button"
-                        aria-label="Remove product image"
-                        onClick={() => setNewInput({ ...newInput, image: '' })}
-                        className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/65 text-white flex items-center justify-center"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  )}
-                  <div className="flex gap-2">
-                    <label className="flex-1 min-h-[44px] rounded-xl border border-dashed border-[#005223]/50 dark:border-[#8ED799]/50 bg-[#DCEEDC]/40 dark:bg-[#16341E]/50 text-[#005223] dark:text-[#8ED799] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
-                      <ImagePlus size={15} />
-                      <span>{imageUploading ? 'Processing...' : 'Upload Photo'}</span>
-                      <input type="file" accept="image/*" onChange={handleInputImageUpload} className="sr-only" disabled={imageUploading} />
-                    </label>
-                  </div>
-                  <input
-                    type="url"
-                    value={newInput.image?.startsWith('data:') ? '' : (newInput.image || '')}
-                    onChange={(e) => setNewInput({ ...newInput, image: e.target.value })}
-                    placeholder="Or paste image URL (https://...)"
-                    className="mt-2 w-full min-h-[42px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] rounded-xl px-3.5 text-xs outline-none focus:border-[#005223]"
-                  />
-                  {imageError && <p className="text-[11px] text-[#BA1A1A] dark:text-red-400 mt-1">{imageError}</p>}
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Description</label>
-                  <textarea
-                    rows={2}
-                    maxLength={280}
-                    value={newInput.description || ''}
-                    onChange={(e) => setNewInput({ ...newInput, description: e.target.value })}
-                    placeholder="e.g. Certified high-yield Rabi seed, suitable for irrigated fields."
-                    className="w-full bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#005223] resize-none"
-                  />
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    type="submit"
-                    disabled={imageUploading || !newInput.name || newInput.price === undefined || newInput.price === 0 || newInput.quantity === undefined || newInput.quantity === 0}
-                    className="w-full min-h-[48px] bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:text-[#003916] text-white font-bold rounded-xl shadow-sm transition-all disabled:opacity-50"
-                  >
-                    {editingInput ? 'Update Agri Input' : 'List Agri Input'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

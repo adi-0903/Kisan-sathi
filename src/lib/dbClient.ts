@@ -107,9 +107,9 @@ export const authClient = {
     throw new Error("auth/user-not-found");
   },
 
-  signUp: async (email: string, pinCodeFakePassword: any) => {
+  signUp: async (email: string, pinCodeFakePassword: any, overrideUser?: { uid: string; email: string | null; displayName: string | null; phoneNumber: string | null }) => {
     const phone = email.split('@')[0];
-    mockCurrentUser = {
+    mockCurrentUser = overrideUser ? { ...overrideUser } : {
       uid: `user_${phone}`,
       email: email,
       displayName: 'Farmer',
@@ -154,50 +154,6 @@ const inMemoryDb: Record<string, any[]> = {};
 function getLocalCollection(collectionName: string): any[] {
   if (inMemoryDb[collectionName]) {
     return inMemoryDb[collectionName];
-  }
-
-  // Pre-seed search products to provide a gorgeous experience on first load
-  if (collectionName === 'products') {
-    const seeds = [
-      {
-        id: 'seed-tomato',
-        supplierId: 'seed-farmer-1',
-        name: 'Organic Tomatoes',
-        category: 'Vegetables',
-        price: 40,
-        unit: 'kg',
-        quantity: 50,
-        image: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=200&q=80',
-        status: 'Listed',
-        createdAt: new Date().toISOString()
-      },
-      {
-        id: 'seed-milk',
-        supplierId: 'seed-farmer-2',
-        name: 'Fresh Milk',
-        category: 'Dairy',
-        price: 60,
-        unit: 'liter',
-        quantity: 30,
-        image: 'https://images.unsplash.com/photo-1550583724-b2692bcfff9e?auto=format&fit=crop&w=200&q=80',
-        status: 'Listed',
-        createdAt: new Date().toISOString()
-      },
-      {
-        id: 'seed-wheat',
-        supplierId: 'seed-farmer-1',
-        name: 'Farm Wheat Flour',
-        category: 'Grains',
-        price: 45,
-        unit: 'kg',
-        quantity: 100,
-        image: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=200&q=80',
-        status: 'Listed',
-        createdAt: new Date().toISOString()
-      }
-    ];
-    inMemoryDb[collectionName] = seeds;
-    return seeds;
   }
   return [];
 }
@@ -256,7 +212,10 @@ export const dbClient = {
         body: JSON.stringify({ collection: collectionName, data: docData })
       });
       if (!res.ok) {
-        throw new Error(await res.text());
+        const text = await res.text();
+        let msg = text;
+        try { msg = JSON.parse(text)?.error || text; } catch {}
+        throw new Error(msg || "Failed to save data");
       }
     } catch (e: any) {
       console.error("Neon DB add failed:", e.message);
@@ -283,7 +242,10 @@ export const dbClient = {
         body: JSON.stringify({ collection: collectionName, docId: docId, data: docData })
       });
       if (!res.ok) {
-        throw new Error(await res.text());
+        const text = await res.text();
+        let msg = text;
+        try { msg = JSON.parse(text)?.error || text; } catch {}
+        throw new Error(msg || "Failed to save data");
       }
     } catch (e: any) {
       console.error("Neon DB set failed:", e.message);
@@ -347,7 +309,10 @@ export const dbClient = {
         body: JSON.stringify({ collection: collectionName, docId: docId, data })
       });
       if (!res.ok) {
-        throw new Error(await res.text());
+        const text = await res.text();
+        let msg = text;
+        try { msg = JSON.parse(text)?.error || text; } catch {}
+        throw new Error(msg || "Failed to update data");
       }
     } catch (e: any) {
       console.error("Neon DB update failed:", e.message);

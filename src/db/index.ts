@@ -4,7 +4,6 @@ import * as schema from "./schema";
 
 const { Pool } = pg;
 
-// Use the user's Neon connection string via env
 const connectionString = process.env.NEON_DATABASE_URL;
 
 export const createPool = () => {
@@ -13,33 +12,55 @@ export const createPool = () => {
   }
   return new Pool({
     connectionString,
+    max: Number(process.env.PG_POOL_MAX) || 10,
+    idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 15000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
   });
 };
 
+let poolInstance: pg.Pool | null = null;
 let dbInstance: any = null;
+
+export const getPool = (): pg.Pool => {
+  if (!connectionString) {
+    throw new Error("NEON_DATABASE_URL environment variable is required");
+  }
+  if (!poolInstance) {
+    poolInstance = createPool();
+    poolInstance.on("error", (err) => {
+      console.error("Unexpected error on idle SQL pool client:", err?.message || err);
+    });
+  }
+  return poolInstance;
+};
+
+export const closePool = async (): Promise<void> => {
+  if (poolInstance) {
+    const p = poolInstance;
+    poolInstance = null;
+    dbInstance = null;
+    await p.end();
+  }
+};
 
 const getDb = () => {
   if (!connectionString) {
     return null;
   }
   if (!dbInstance) {
-    const pool = createPool();
-    pool.on('error', (err) => {
-      console.error('Unexpected error on idle SQL pool client:', err);
-    });
-    dbInstance = drizzle(pool, { schema });
+    dbInstance = drizzle(getPool(), { schema });
   }
   return dbInstance;
 };
 
 export const db = new Proxy({} as any, {
-  get(target, prop) {
+  get(_target, prop) {
     const database = getDb();
     if (!database) {
       throw new Error("NEON_DATABASE_URL environment variable is required. Database operation failed.");
     }
     return Reflect.get(database, prop);
-  }
+  },
 });
-

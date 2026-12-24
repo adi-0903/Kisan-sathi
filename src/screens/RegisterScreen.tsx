@@ -22,7 +22,12 @@ import { authClient } from '../lib/dbClient';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { PhoneInput, PinBoxInput } from '../components/auth/AuthInputs';
 import { FarmerIllustration, ConsumerIllustration } from '../components/auth/AuthIllustrations';
-import { PhoneEmailButton } from '../components/auth/PhoneEmailButton';
+import type { ConfirmationResult } from 'firebase/auth';
+import {
+  sendFirebasePhoneOtp,
+  confirmFirebasePhoneOtp,
+  clearFirebaseRecaptcha,
+} from '../lib/firebasePhoneAuth';
 
 type RegisterStep = 'ROLE' | 'OTP' | 'DETAILS';
 
@@ -56,24 +61,14 @@ export function RegisterScreen() {
   const [phoneOtp, setPhoneOtp] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
   const [phoneVerified, setPhoneVerified] = useState(false);
-  const [verifyingChannel, setVerifyingChannel] = useState<'email' | 'phone' | null>(null);
-  const [phoneEmailClientId, setPhoneEmailClientId] = useState<string | null>(null);
+  const [smsSendError, setSmsSendError] = useState('');
+  const [emailSendError, setEmailSendError] = useState('');
+  const [verifyingChannel, setVerifyingChannel] = useState<'email' | 'sms' | null>(null);
+  const [resendingChannel, setResendingChannel] = useState<'email' | 'sms' | 'both' | null>(null);
+  const [phoneOtpMode, setPhoneOtpMode] = useState<'sandbox' | 'firebase'>('sandbox');
+  const [sandboxSmsCode, setSandboxSmsCode] = useState<string>('');
+  const firebaseConfirmRef = React.useRef<ConfirmationResult | null>(null);
   const [pin, setPin] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    fetch('/api/otp/phone-email-config')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && data?.enabled && data?.clientId) {
-          setPhoneEmailClientId(String(data.clientId));
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const [loading, setLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
@@ -116,6 +111,14 @@ export function RegisterScreen() {
 
   // Load states immediately on mount since Location is now Step 1
   useEffect(() => {
+    fetch('/api/otp/config')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.phoneMode === 'firebase') setPhoneOtpMode('firebase');
+        else setPhoneOtpMode('sandbox');
+      })
+      .catch(() => setPhoneOtpMode('sandbox'));
+
     setLoadingStates(true);
     fetch('/api/locations/states')
       .then((res) => res.json())
@@ -195,6 +198,7 @@ export function RegisterScreen() {
   useEffect(() => {
     return () => {
       pincodeAbortRef.current?.abort();
+      clearFirebaseRecaptcha();
     };
   }, []);
 
@@ -284,6 +288,11 @@ export function RegisterScreen() {
         setPhoneOtp('');
         setEmailVerified(false);
         setPhoneVerified(false);
+        setSmsSendError('');
+        setEmailSendError('');
+        setSandboxSmsCode('');
+        firebaseConfirmRef.current = null;
+        clearFirebaseRecaptcha();
         setResendTimer(0);
       } else {
         setStep('ROLE');
@@ -310,98 +319,148 @@ export function RegisterScreen() {
     setOtpSent(false);
   };
 
-  // Step 2a: Send both Email OTP (Brevo) AND Phone SMS OTP (Fast2SMS)
-  const sendChannelOtp = async (channel: 'email' | 'phone') => {
-    const cleanedEmail = email.trim().toLowerCase();
-    const formattedPhone = formatPhoneNumber(phone);
-    const payload =
-      channel === 'email'
-        ? { email: cleanedEmail, name: name.trim() }
-        : { phone: formattedPhone, name: name.trim() };
-
+  // Step 2a: Send Email OTP (Brevo) + Phone OTP (Firebase Phone Auth)
+  const sendEmailViaServer = async (cleanedEmail: string) => {
     const response = await fetch('/api/otp/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ email: cleanedEmail, name: name.trim(), channel: 'email' }),
     });
-
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.success) {
-      throw new Error(data.error || `Failed to send ${channel === 'email' ? 'email' : 'SMS'} OTP`);
+      throw new Error(data.error || 'Failed to send verification email');
     }
-    return data;
   };
 
-  const sendOtpRequest = async (onlyChannel?: 'email' | 'phone') => {
+  const sendOtpRequest = async (onlyChannel?: 'email' | 'sms') => {
     const cleanedEmail = email.trim().toLowerCase();
-    if (!cleanedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedEmail)) {
-      showError('Please enter a valid email address');
-      return;
-    }
     const rawDigits = phone.replace(/\D/g, '');
     const formattedPhone = formatPhoneNumber(phone);
-    if (rawDigits.length < 10) {
-      showError('Please enter a valid 10-digit mobile number');
-      return;
+
+    if (onlyChannel !== 'sms') {
+      if (!cleanedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedEmail)) {
+        showError('Please enter a valid email address');
+        return;
+      }
+    }
+    if (onlyChannel !== 'email') {
+      if (rawDigits.length < 10) {
+        showError('Please enter a valid 10-digit mobile number');
+        return;
+      }
     }
 
     setLoading(true);
+    setResendingChannel(onlyChannel || 'both');
     setError('');
+    if (onlyChannel === 'sms' || !onlyChannel) setSmsSendError('');
+    if (onlyChannel === 'email' || !onlyChannel) setEmailSendError('');
+
     try {
-      if (onlyChannel) {
-        await sendChannelOtp(onlyChannel);
-        setResendTimer(30);
-        return;
+      // Pre-check uniqueness before sending OTP so duplicates are blocked immediately
+      const checkRes = await fetch('/api/auth/check-availability', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(onlyChannel !== 'sms' ? { email: cleanedEmail } : {}),
+          ...(onlyChannel !== 'email' ? { phone: formattedPhone } : {}),
+        }),
+      });
+      const checkData = await checkRes.json().catch(() => ({}));
+      if (checkRes.ok && checkData.available === false) {
+        throw new Error(
+          checkData.error || 'An account with this phone number or email already exists.'
+        );
       }
 
-      const usePhoneEmail = Boolean(phoneEmailClientId);
-      const emailResult = await sendChannelOtp('email').then(
-        (v) => ({ status: 'fulfilled' as const, value: v }),
-        (r) => ({ status: 'rejected' as const, reason: r })
-      );
-      const phoneResult = usePhoneEmail
-        ? ({ status: 'fulfilled' as const, value: { skipped: true } })
-        : await sendChannelOtp('phone').then(
-            (v) => ({ status: 'fulfilled' as const, value: v }),
-            (r) => ({ status: 'rejected' as const, reason: r })
-          );
+      const wantEmail = onlyChannel !== 'sms';
+      const wantSms = onlyChannel !== 'email';
 
-      const failures: string[] = [];
-      if (emailResult.status === 'rejected') {
-        failures.push(`Email: ${emailResult.reason?.message || 'failed'}`);
-      }
-      if (!usePhoneEmail && phoneResult.status === 'rejected') {
-        failures.push(`SMS: ${phoneResult.reason?.message || 'failed'}`);
-      }
-
-      // Open OTP screen if at least one succeeded so user can see status & verify via Phone.email / retry
-      if (emailResult.status === 'fulfilled' || (!usePhoneEmail && phoneResult.status === 'fulfilled')) {
-        setOtpSent(true);
-        setEmailVerified(false);
-        setPhoneVerified(false);
-        setResendTimer(30);
-        setPendingVerification({
-          step: 'OTP',
-          name,
-          phone: formattedPhone,
-          email: cleanedEmail,
-          role,
-          village,
-          city,
-          pincode,
-          state,
-          district,
-          landSize,
+      const sendSmsOtp = async () => {
+        if (phoneOtpMode === 'firebase') {
+          return await sendFirebasePhoneOtp(formattedPhone, 'firebase-recaptcha-container');
+        }
+        const response = await fetch('/api/otp/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: formattedPhone, channel: 'sms' }),
         });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || 'Failed to generate sandbox SMS OTP');
+        }
+        if (data.sandboxCode) {
+          setSandboxSmsCode(String(data.sandboxCode));
+        }
+        return null;
+      };
+
+      const [emailRes, smsRes] = await Promise.allSettled([
+        wantEmail ? sendEmailViaServer(cleanedEmail) : Promise.resolve(),
+        wantSms ? sendSmsOtp() : Promise.resolve(null),
+      ]);
+
+      const emailOk = !wantEmail || emailRes.status === 'fulfilled';
+      const smsOk = !wantSms || smsRes.status === 'fulfilled';
+
+      const emailErrMsg =
+        wantEmail && emailRes.status === 'rejected'
+          ? (emailRes.reason?.message || 'Failed to send email OTP')
+          : '';
+      const smsErrMsg =
+        wantSms && smsRes.status === 'rejected'
+          ? (smsRes.reason?.message || 'Failed to send SMS OTP')
+          : '';
+
+      if (wantSms && smsRes.status === 'fulfilled') {
+        firebaseConfirmRef.current = smsRes.value;
+        setPhoneVerified(false);
+      }
+      if (wantEmail && emailRes.status === 'fulfilled') {
+        setEmailVerified(false);
       }
 
-      if (failures.length > 0) {
-        showError(failures.join(' • '));
+      if (emailErrMsg) setEmailSendError(emailErrMsg);
+      if (smsErrMsg) setSmsSendError(smsErrMsg);
+
+      if ((wantEmail && !emailOk) && (wantSms && !smsOk)) {
+        throw new Error(`Email: ${emailErrMsg} | SMS: ${smsErrMsg}`);
       }
+      if (onlyChannel === 'email' && !emailOk) {
+        throw new Error(emailErrMsg);
+      }
+      if (onlyChannel === 'sms' && !smsOk) {
+        throw new Error(smsErrMsg);
+      }
+
+      if (wantEmail && wantSms && (!emailOk || !smsOk)) {
+        showError(
+          emailOk
+            ? `Email OTP sent. SMS failed: ${smsErrMsg}`
+            : `SMS OTP sent. Email failed: ${emailErrMsg}`
+        );
+      }
+
+      setOtpSent(true);
+      setResendTimer(30);
+      setPendingVerification({
+        step: 'OTP',
+        name,
+        phone: formattedPhone,
+        email: cleanedEmail,
+        role,
+        village,
+        city,
+        pincode,
+        state,
+        district,
+        landSize,
+      });
     } catch (err: any) {
-      showError(err.message || 'Could not send verification codes. Please try again.');
+      showError(err.message || 'Could not send verification code. Please try again.');
     } finally {
       setLoading(false);
+      setResendingChannel(null);
     }
   };
 
@@ -414,38 +473,91 @@ export function RegisterScreen() {
     await sendOtpRequest();
   };
 
-  // Step 2b: Verify Email OTP & Phone SMS OTP separately
-  const verifyChannelOtp = async (channel: 'email' | 'phone') => {
+  // Step 2b: Verify Email OTP (Brevo)
+  const verifyEmailOtp = async () => {
     if (verifyingChannel) return;
-    const code = (channel === 'email' ? emailOtp : phoneOtp).replace(/\D/g, '');
+    const code = emailOtp.replace(/\D/g, '');
     if (code.length < 6) {
-      showError(`Please enter the 6-digit ${channel === 'email' ? 'Email' : 'SMS'} OTP`);
+      showError('Please enter the 6-digit Email OTP');
       return;
     }
 
-    setVerifyingChannel(channel);
+    setVerifyingChannel('email');
     setError('');
     try {
-      const payload =
-        channel === 'email'
-          ? { email: email.trim().toLowerCase(), code }
-          : { phone: formatPhoneNumber(phone), code };
-
       const response = await fetch('/api/otp/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), code, channel: 'email' }),
       });
 
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) {
-        throw new Error(data.error || 'Incorrect verification code.');
+        throw new Error(data.error || 'Incorrect email verification code.');
       }
 
-      if (channel === 'email') setEmailVerified(true);
-      if (channel === 'phone') setPhoneVerified(true);
+      setEmailVerified(true);
+      setEmailSendError('');
     } catch (err: any) {
-      showError(err.message || 'Invalid verification code.');
+      showError(err.message || 'Invalid email verification code.');
+    } finally {
+      setVerifyingChannel(null);
+    }
+  };
+
+  // Step 2b: Verify Phone OTP (Sandbox backend OR Firebase Phone Auth)
+  const verifyPhoneOtp = async () => {
+    if (verifyingChannel) return;
+    const code = phoneOtp.replace(/\D/g, '');
+    if (code.length < 6) {
+      showError('Please enter the 6-digit SMS OTP');
+      return;
+    }
+
+    setVerifyingChannel('sms');
+    setError('');
+    try {
+      const formattedPhone = formatPhoneNumber(phone);
+
+      if (phoneOtpMode === 'sandbox') {
+        const response = await fetch('/api/otp/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: formattedPhone, code, channel: 'sms' }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || 'Incorrect SMS verification code.');
+        }
+        setSandboxSmsCode('');
+        setPhoneVerified(true);
+        setSmsSendError('');
+        return;
+      }
+
+      if (!firebaseConfirmRef.current) {
+        throw new Error('SMS session expired. Please tap Resend on the phone box.');
+      }
+
+      const { idToken } = await confirmFirebasePhoneOtp(firebaseConfirmRef.current, code);
+
+      const response = await fetch('/api/otp/verify-firebase-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken, phone: formattedPhone }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Could not confirm phone verification.');
+      }
+
+      firebaseConfirmRef.current = null;
+      clearFirebaseRecaptcha();
+      setPhoneVerified(true);
+      setSmsSendError('');
+    } catch (err: any) {
+      showError(err.message || 'Invalid SMS verification code.');
     } finally {
       setVerifyingChannel(null);
     }
@@ -455,7 +567,7 @@ export function RegisterScreen() {
     e.preventDefault();
     setError('');
     if (!emailVerified || !phoneVerified) {
-      showError('Please verify both Email OTP and Phone SMS OTP to continue');
+      showError('Please verify both your Email OTP and Phone OTP to continue');
       return;
     }
 
@@ -930,14 +1042,14 @@ export function RegisterScreen() {
 
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-gray-800 ml-1">
-                    {t('phone_number', 'Phone Number')} *
+                    {t('phone_number', 'Phone Number')} * <span className="text-[10px] font-medium text-emerald-700">(for SMS OTP)</span>
                   </label>
                   <PhoneInput value={phone} onChange={setPhone} />
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-gray-800 ml-1">
-                    {t('email_address', 'Email Address')} * <span className="text-[10px] font-medium text-emerald-700">(for OTP)</span>
+                    {t('email_address', 'Email Address')} * <span className="text-[10px] font-medium text-emerald-700">(for Email OTP)</span>
                   </label>
                   <div className="flex items-center bg-white border border-emerald-900/15 rounded-2xl px-3 focus-within:ring-2 focus-within:ring-emerald-600/35 focus-within:border-emerald-600 transition-all">
                     <Mail size={15} className="text-emerald-700/60 mr-2 shrink-0" />
@@ -981,17 +1093,78 @@ export function RegisterScreen() {
               >
                 <div className="text-center">
                   <h2 className="text-lg font-black text-gray-900">
-                    Verify Email &amp; Phone
+                    Verify Phone &amp; Email
                   </h2>
                   <p className="text-[11px] text-gray-500 mt-0.5">
-                    {phoneEmailClientId
-                      ? 'Verify your email code and phone number below'
-                      : 'Enter both 6-digit codes sent to you'}
+                    Enter the verification codes sent to your phone and email
                   </p>
                 </div>
 
+                {/* Phone OTP Block (Firebase Phone Auth) */}
+                <div className={`rounded-2xl border p-2.5 space-y-2 transition-colors ${phoneVerified ? 'bg-[#E7F5E4] border-emerald-500/40' : smsSendError ? 'bg-red-50/70 border-red-200' : 'bg-[#F8FAF7] border-emerald-900/12'}`}>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-gray-800 truncate">
+                      <Phone size={13} className="text-[#0C6B43] shrink-0" />
+                      <span className="truncate">{formatPhoneNumber(phone)}</span>
+                    </span>
+                    {phoneVerified ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-black text-[#064A2D] shrink-0">
+                        <Check size={12} className="bg-emerald-600 text-white rounded-full p-0.5" />
+                        Verified
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={resendTimer > 0 || loading}
+                        onClick={() => sendOtpRequest('sms')}
+                        className="text-[10px] font-bold text-[#0A623C] disabled:text-gray-400 shrink-0"
+                      >
+                        {resendingChannel === 'sms' ? 'Sending...' : resendTimer > 0 ? `${resendTimer}s` : 'Resend'}
+                      </button>
+                    )}
+                  </div>
+                  {phoneOtpMode === 'sandbox' && !phoneVerified && sandboxSmsCode && (
+                    <div className="flex items-center justify-between gap-2 bg-amber-50 border border-amber-300/80 rounded-xl px-2.5 py-1.5 text-[10.5px] text-amber-900">
+                      <span className="font-semibold">
+                        Sandbox OTP: <strong className="font-mono tracking-wider text-xs">{sandboxSmsCode}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPhoneOtp(sandboxSmsCode)}
+                        className="px-2 py-0.5 rounded-lg bg-amber-400 text-[#05291A] font-bold text-[10px] hover:bg-amber-300"
+                      >
+                        Fill
+                      </button>
+                    </div>
+                  )}
+                  {smsSendError && !phoneVerified && (
+                    <p className="text-[10.5px] font-semibold text-red-700 leading-snug">{smsSendError}</p>
+                  )}
+                  {!phoneVerified && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={phoneOtp}
+                        onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="6-digit SMS OTP"
+                        className="flex-1 min-w-0 bg-white border border-emerald-900/15 rounded-xl px-3 py-2 text-center text-sm font-black tracking-[0.22em] focus:outline-none focus:ring-2 focus:ring-emerald-600/35"
+                      />
+                      <button
+                        type="button"
+                        disabled={verifyingChannel === 'sms' || phoneOtp.length < 6}
+                        onClick={verifyPhoneOtp}
+                        className="px-3.5 py-2 rounded-xl bg-[#0C6B43] text-white text-xs font-bold disabled:opacity-50 shrink-0"
+                      >
+                        {verifyingChannel === 'sms' ? <Loader2 size={14} className="animate-spin" /> : 'Verify'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 {/* Email OTP Block (Brevo) */}
-                <div className={`rounded-2xl border p-2.5 space-y-2 transition-colors ${emailVerified ? 'bg-[#E7F5E4] border-emerald-500/40' : 'bg-[#F8FAF7] border-emerald-900/12'}`}>
+                <div className={`rounded-2xl border p-2.5 space-y-2 transition-colors ${emailVerified ? 'bg-[#E7F5E4] border-emerald-500/40' : emailSendError ? 'bg-red-50/70 border-red-200' : 'bg-[#F8FAF7] border-emerald-900/12'}`}>
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 font-bold text-gray-800 truncate">
                       <Mail size={13} className="text-[#0C6B43] shrink-0" />
@@ -1009,10 +1182,13 @@ export function RegisterScreen() {
                         onClick={() => sendOtpRequest('email')}
                         className="text-[10px] font-bold text-[#0A623C] disabled:text-gray-400 shrink-0"
                       >
-                        {resendTimer > 0 ? `${resendTimer}s` : 'Resend'}
+                        {resendingChannel === 'email' ? 'Sending...' : resendTimer > 0 ? `${resendTimer}s` : 'Resend'}
                       </button>
                     )}
                   </div>
+                  {emailSendError && !emailVerified && (
+                    <p className="text-[10.5px] font-semibold text-red-700 leading-snug">{emailSendError}</p>
+                  )}
                   {!emailVerified && (
                     <div className="flex items-center gap-2">
                       <input
@@ -1027,75 +1203,12 @@ export function RegisterScreen() {
                       <button
                         type="button"
                         disabled={verifyingChannel === 'email' || emailOtp.length < 6}
-                        onClick={() => verifyChannelOtp('email')}
+                        onClick={verifyEmailOtp}
                         className="px-3.5 py-2 rounded-xl bg-[#0C6B43] text-white text-xs font-bold disabled:opacity-50 shrink-0"
                       >
                         {verifyingChannel === 'email' ? <Loader2 size={14} className="animate-spin" /> : 'Verify'}
                       </button>
                     </div>
-                  )}
-                </div>
-
-                {/* Phone Verification Block (Phone.email widget or Fast2SMS OTP fallback) */}
-                <div className={`rounded-2xl border p-2.5 space-y-2 transition-colors ${phoneVerified ? 'bg-[#E7F5E4] border-emerald-500/40' : 'bg-[#F8FAF7] border-emerald-900/12'}`}>
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-bold text-gray-800 truncate">
-                      <Phone size={13} className="text-[#0C6B43] shrink-0" />
-                      <span>{formatPhoneNumber(phone)}</span>
-                    </span>
-                    {phoneVerified ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-black text-[#064A2D] shrink-0">
-                        <Check size={12} className="bg-emerald-600 text-white rounded-full p-0.5" />
-                        Verified
-                      </span>
-                    ) : !phoneEmailClientId ? (
-                      <button
-                        type="button"
-                        disabled={resendTimer > 0 || loading}
-                        onClick={() => sendOtpRequest('phone')}
-                        className="text-[10px] font-bold text-[#0A623C] disabled:text-gray-400 shrink-0"
-                      >
-                        {resendTimer > 0 ? `${resendTimer}s` : 'Resend'}
-                      </button>
-                    ) : null}
-                  </div>
-                  {!phoneVerified && (
-                    phoneEmailClientId ? (
-                      <div className="flex flex-col items-center gap-1 pt-0.5">
-                        <PhoneEmailButton
-                          clientId={phoneEmailClientId}
-                          expectedPhone={formatPhoneNumber(phone)}
-                          onVerified={() => {
-                            setPhoneVerified(true);
-                            setError('');
-                          }}
-                          onError={(msg) => showError(msg)}
-                        />
-                        <p className="text-[10px] text-gray-500 text-center">
-                          Tap above to receive a free SMS OTP via Phone.email
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={6}
-                          value={phoneOtp}
-                          onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                          placeholder="6-digit SMS OTP"
-                          className="flex-1 min-w-0 bg-white border border-emerald-900/15 rounded-xl px-3 py-2 text-center text-sm font-black tracking-[0.22em] focus:outline-none focus:ring-2 focus:ring-emerald-600/35"
-                        />
-                        <button
-                          type="button"
-                          disabled={verifyingChannel === 'phone' || phoneOtp.length < 6}
-                          onClick={() => verifyChannelOtp('phone')}
-                          className="px-3.5 py-2 rounded-xl bg-[#0C6B43] text-white text-xs font-bold disabled:opacity-50 shrink-0"
-                        >
-                          {verifyingChannel === 'phone' ? <Loader2 size={14} className="animate-spin" /> : 'Verify'}
-                        </button>
-                      </div>
-                    )
                   )}
                 </div>
 
@@ -1116,17 +1229,27 @@ export function RegisterScreen() {
                   >
                     Edit Phone / Email
                   </button>
-                  <button
-                    type="button"
-                    disabled={resendTimer > 0 || loading}
-                    onClick={() => sendOtpRequest()}
-                    className="inline-flex items-center gap-1 text-emerald-700 disabled:text-gray-400"
-                  >
-                    <RefreshCw size={12} />
-                    {resendTimer > 0
-                      ? t('resend_in', { count: resendTimer, defaultValue: `Resend in ${resendTimer}s` })
-                      : 'Resend Both'}
-                  </button>
+                  {!(emailVerified && phoneVerified) && (
+                    <button
+                      type="button"
+                      disabled={resendTimer > 0 || loading}
+                      onClick={() => {
+                        if (emailVerified && !phoneVerified) return sendOtpRequest('sms');
+                        if (phoneVerified && !emailVerified) return sendOtpRequest('email');
+                        return sendOtpRequest();
+                      }}
+                      className="inline-flex items-center gap-1 text-emerald-700 disabled:text-gray-400"
+                    >
+                      <RefreshCw size={12} />
+                      {resendTimer > 0
+                        ? t('resend_in', { count: resendTimer, defaultValue: `Resend in ${resendTimer}s` })
+                        : emailVerified
+                          ? 'Resend SMS'
+                          : phoneVerified
+                            ? 'Resend Email'
+                            : 'Resend Both'}
+                    </button>
+                  )}
                 </div>
               </motion.form>
             )}
@@ -1240,6 +1363,8 @@ export function RegisterScreen() {
             {t('sign_in', 'Sign in')}
           </button>
         </p>
+        {/* Persistent invisible container for Firebase Phone Auth reCAPTCHA */}
+        <div id="firebase-recaptcha-container" />
       </div>
     </AuthLayout>
   );

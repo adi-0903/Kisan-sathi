@@ -200,100 +200,59 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const register = async (data: any) => {
-    const cleanedPhone = data.phone.replace(/\D/g, '');
+    const cleanedPhone = String(data.phone || '').replace(/\D/g, '');
     const email = getFakeEmail(cleanedPhone);
-    const password = getFakePassword(data.pin);
 
-    try {
-      const currentUser = authClient.getCurrentUser();
-      if (currentUser && data.uid === currentUser.uid) {
-        const authenticatedUser = { 
-          uid: currentUser.uid,
-          name: data.name,
-          email: data.email || currentUser.email || email,
-          role: data.role || 'supplier',
-          phone: data.phone,
-          village: data.village,
-          state: data.state,
-          district: data.district,
-          city: data.city,
-          pincode: data.pincode,
-          pin: data.pin,
-          landSize: data.landSize
-        };
-        
-        await dbClient.set('users', currentUser.uid, authenticatedUser);
-        await withTimeout(authClient.updateProfile({ displayName: data.name }));
-        
-        setUser(authenticatedUser);
-        localStorage.setItem('ks_session_user', JSON.stringify(authenticatedUser));
-        localStorage.setItem('ks_session_expiry', (Date.now() + 7 * 24 * 60 * 60 * 1000).toString());
-        saveToLocalUsersCache(authenticatedUser);
-        localStorage.removeItem('ks_is_local_only');
-        setPendingVerification(null);
-        return;
-      }
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: data.name,
+        phone: data.phone,
+        email: data.email || null,
+        pin: data.pin,
+        role: data.role || 'supplier',
+        village: data.village,
+        state: data.state,
+        district: data.district,
+        city: data.city,
+        pincode: data.pincode,
+        landSize: data.landSize,
+      }),
+    });
 
-      try {
-        const result = await withTimeout(authClient.signUp(email, password));
-        const authenticatedUser = { 
-          uid: result.user.uid,
-          name: data.name,
-          email: data.email || email,
-          role: data.role || 'supplier',
-          phone: data.phone,
-          village: data.village,
-          state: data.state,
-          district: data.district,
-          city: data.city,
-          pincode: data.pincode,
-          pin: data.pin,
-          landSize: data.landSize
-        };
-        
-        await dbClient.set('users', result.user.uid, authenticatedUser);
-        await withTimeout(authClient.updateProfile({ displayName: data.name }));
-        
-        setUser(authenticatedUser);
-        localStorage.setItem('ks_session_user', JSON.stringify(authenticatedUser));
-        localStorage.setItem('ks_session_expiry', (Date.now() + 7 * 24 * 60 * 60 * 1000).toString());
-        saveToLocalUsersCache(authenticatedUser);
-        localStorage.removeItem('ks_is_local_only');
-      } catch (authErr: any) {
-        console.warn("Auth create user failed, completed registration in Local mode:", authErr.message);
-        const localUid = 'user_' + cleanedPhone;
-        const newUser: User = {
-          uid: localUid,
-          name: data.name,
-          email: data.email || email,
-          role: data.role || 'supplier',
-          phone: data.phone,
-          village: data.village,
-          state: data.state,
-          district: data.district,
-          city: data.city,
-          pincode: data.pincode,
-          pin: data.pin,
-          landSize: data.landSize
-        };
-        
-        try {
-          await dbClient.set('users', localUid, newUser);
-        } catch (e) {
-          console.error("Local set failed", e);
-        }
-        
-        setUser(newUser);
-        localStorage.setItem('ks_session_user', JSON.stringify(newUser));
-        localStorage.setItem('ks_session_expiry', (Date.now() + 7 * 24 * 60 * 60 * 1000).toString());
-        saveToLocalUsersCache(newUser);
-        localStorage.setItem('ks_is_local_only', 'true');
-      }
-      setPendingVerification(null);
-    } catch (e: any) {
-      console.error(e);
-      throw new Error(e.message || "Failed to create account.");
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok || !payload.success || !payload.user) {
+      throw new Error(payload.error || 'Failed to create account. Please try again.');
     }
+
+    const registeredUser: User = {
+      uid: payload.user.uid,
+      name: payload.user.name,
+      email: payload.user.email || null,
+      role: payload.user.role || 'supplier',
+      phone: payload.user.phone,
+      village: payload.user.village,
+      state: payload.user.state,
+      district: payload.user.district,
+      city: payload.user.city,
+      pincode: payload.user.pincode,
+      landSize: payload.user.landSize,
+    };
+
+    // Sync client-side auth session & cache using the server-created canonical user
+    localStorage.setItem('ks_session_user', JSON.stringify(registeredUser));
+    localStorage.setItem('ks_session_expiry', (Date.now() + 7 * 24 * 60 * 60 * 1000).toString());
+    localStorage.removeItem('ks_is_local_only');
+    saveToLocalUsersCache(registeredUser);
+    await authClient.signUp(email, getFakePassword(data.pin), {
+      uid: registeredUser.uid,
+      email: registeredUser.email,
+      displayName: registeredUser.name,
+      phoneNumber: registeredUser.phone || null,
+    });
+    setUser(registeredUser);
+    setPendingVerification(null);
   };
 
   const setSessionUser = (userData: User, isLocalOnly: boolean = false) => {
@@ -331,11 +290,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (!user) return;
     const updatedUser = { ...user, ...updates };
     
-    try {
-      await dbClient.set('users', user.uid, updatedUser);
-    } catch (e) {
-      console.warn("Database update user details failed, saving locally:", e);
-    }
+    await dbClient.set('users', user.uid, updatedUser);
     
     setUser(updatedUser);
     localStorage.setItem('ks_session_user', JSON.stringify(updatedUser));
