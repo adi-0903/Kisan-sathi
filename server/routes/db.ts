@@ -344,10 +344,14 @@ router.post("/update", async (req, res) => {
     const now = new Date().toISOString();
 
     if (collection === "products") {
+      const sessionUid = req.header("x-session-uid")?.trim();
       const [existing] = await db.select().from(productsTable).where(eq(productsTable.id, docId));
       if (!existing) return res.status(404).json({ error: "Not found" });
+      if (!sessionUid || existing.supplierId !== sessionUid) {
+        return res.status(403).json({ error: "Forbidden: Only the product supplier can edit this listing." });
+      }
 
-      const merged = { ...existing, ...data };
+      const merged = { ...existing, ...data, supplierId: existing.supplierId };
       await db.update(productsTable).set({
         supplierId: merged.supplierId,
         name: merged.name,
@@ -426,6 +430,12 @@ router.post("/delete", async (req, res) => {
     }
 
     if (collection === "products") {
+      const sessionUid = req.header("x-session-uid")?.trim();
+      const [existing] = await db.select().from(productsTable).where(eq(productsTable.id, docId));
+      if (!existing) return res.status(404).json({ error: "Not found" });
+      if (!sessionUid || existing.supplierId !== sessionUid) {
+        return res.status(403).json({ error: "Forbidden: Only the product supplier can delete this listing." });
+      }
       await db.delete(productsTable).where(eq(productsTable.id, docId));
       return res.json({ success: true });
     }

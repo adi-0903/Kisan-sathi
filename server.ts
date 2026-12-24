@@ -13,6 +13,7 @@ import marketRoutes from "./server/routes/market";
 import otpRoutes from "./server/routes/otp";
 import locationsRoutes from "./server/routes/locations";
 import authRoutes from "./server/routes/auth";
+import shopRoutes from "./server/routes/shop";
 import { createPool, db } from "./src/db/index";
 import { neonTestTable } from "./src/db/schema";
 
@@ -22,12 +23,13 @@ const envVars = [
   { key: "OPENWEATHER_API_KEY", required: false },
   { key: "DATAGOVIN_API_KEY", required: false },
   { key: "BREVO_API_KEY", required: false },
+  { key: "TEXTBEE_API_KEY", required: false },
   { key: "FAST2SMS_API_KEY", required: false },
 ];
 
 envVars.forEach(({ key, required }) => {
   const isSet = !!process.env[key];
-  console.log(`| ${key.padEnd(25)} | ${isSet ? "✅ SET" : (required ? "❌ MISSING" : "⚠️ MISSING (Mock Fallback)")} |`);
+  console.log(`| ${key.padEnd(25)} | ${isSet ? "✅ SET" : (required ? "❌ MISSING" : "⚠️ MISSING")} |`);
 });
 
 const isGeminiSet = !!process.env.GEMINI_API_KEY;
@@ -100,6 +102,7 @@ async function startServer() {
   app.use("/api/otp", otpRoutes);
   app.use("/api/locations", locationsRoutes);
   app.use("/api/auth", authRoutes);
+  app.use("/api/shop", shopRoutes);
 
   // Neon DB Test Route
   app.get("/api/test-neon", async (req, res) => {

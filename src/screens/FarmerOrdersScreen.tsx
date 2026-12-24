@@ -70,7 +70,7 @@ export function FarmerOrdersScreen() {
       const logoUrl = await getLogoPngBase64().catch(() => null);
       const shortId = (order.id || 'ORDER').slice(0, 8).toUpperCase();
 
-      doc.setFillColor(22, 163, 74);
+      doc.setFillColor(0, 82, 35);
       doc.rect(0, 0, 210, 40, 'F');
 
       if (logoUrl) {
@@ -264,7 +264,7 @@ export function FarmerOrdersScreen() {
                         : 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800'
                     }`}
                   >
-                    Payment: {o.paymentStatus || 'Pending'}
+                    Payment: {o.paymentStatus === 'Done' ? 'Paid' : 'Pay on Delivery'}
                   </div>
                   <button
                     type="button"

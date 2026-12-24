@@ -5,143 +5,240 @@ import { isGeminiEnabled, initGemini } from "../services/ai";
 
 const router = Router();
 
+interface CoordsResult {
+  lat: string;
+  lon: string;
+  label?: string;
+}
+
+async function resolveCoords(
+  apiKey: string,
+  latRaw?: unknown,
+  lonRaw?: unknown,
+  cityRaw?: unknown,
+  stateRaw?: unknown
+): Promise<CoordsResult> {
+  const latNum = Number(latRaw);
+  const lonNum = Number(lonRaw);
+  if (
+    latRaw !== undefined &&
+    lonRaw !== undefined &&
+    Number.isFinite(latNum) &&
+    Number.isFinite(lonNum) &&
+    Math.abs(latNum) <= 90 &&
+    Math.abs(lonNum) <= 180
+  ) {
+    return { lat: String(latNum), lon: String(lonNum) };
+  }
+
+  const city = typeof cityRaw === "string" ? cityRaw.trim() : "";
+  const state = typeof stateRaw === "string" ? stateRaw.trim() : "";
+  if (city) {
+    const query = [city, state, "IN"].filter(Boolean).join(",");
+    const geoRes = await fetch(
+      `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(query)}&limit=1&appid=${apiKey}`
+    );
+    if (geoRes.ok) {
+      const geoData = (await geoRes.json()) as Array<{ lat?: number; lon?: number; name?: string; state?: string }>;
+      if (Array.isArray(geoData) && geoData[0]?.lat !== undefined && geoData[0]?.lon !== undefined) {
+        return {
+          lat: String(geoData[0].lat),
+          lon: String(geoData[0].lon),
+          label: [geoData[0].name, geoData[0].state].filter(Boolean).join(", "),
+        };
+      }
+    }
+  }
+
+  // Fallback default coordinates only when no GPS or profile city was provided
+  return { lat: "30.9010", lon: "75.8573", label: "Ludhiana, Punjab" };
+}
+
 router.get("/", dataLimiter, async (req, res) => {
   try {
     const apiKey = process.env.OPENWEATHER_API_KEY;
-    const lat = req.query.lat || "30.9010"; // Ludhiana, Punjab
-    const lon = req.query.lon || "75.8573";
-    
     if (!apiKey) {
-      // Fallback
-      return res.json({
-        temp: 32,
-        humidity: 45,
-        windSpeed: 12,
-        rainProb: 10,
-        uvIndex: 5,
-        sprayWindow: true,
-        condition: "Sunny",
-        forecast: [
-          { day: "Mon", date: "2026-06-05", temp: 32, main: "Clear", condition: "Sunny", description: "clear sky", windSpeed: 12, rainProb: 10, icon: "01d" },
-        ]
-      });
+      res.status(503).json(
+        createErrorResponse(
+          "Live weather service is not configured (missing OPENWEATHER_API_KEY).",
+          "SERVICE_UNAVAILABLE"
+        )
+      );
+      return;
     }
 
-    const response = await fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&units=metric&appid=${apiKey}`);
-    if (!response.ok) {
-       res.status(response.status).json(createErrorResponse(`Weather API Error: ${response.statusText}`, "BAD_GATEWAY"));
-       return;
+    const { lat, lon, label } = await resolveCoords(
+      apiKey,
+      req.query.lat,
+      req.query.lon,
+      req.query.city,
+      req.query.state
+    );
+
+    const [currentRes, forecastRes] = await Promise.all([
+      fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${apiKey}`),
+      fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&units=metric&appid=${apiKey}`),
+    ]);
+
+    if (!currentRes.ok || !forecastRes.ok) {
+      const failed = !currentRes.ok ? currentRes : forecastRes;
+      res.status(failed.status).json(createErrorResponse(`Weather API Error: ${failed.statusText}`, "BAD_GATEWAY"));
+      return;
     }
-    
-    const data = await response.json();
-    
+
+    const currentData = (await currentRes.json()) as any;
+    const forecastData = (await forecastRes.json()) as any;
+
+    const toIST = (dateObj: Date) => new Date(dateObj.getTime() + 5.5 * 60 * 60 * 1000);
+
     const dailyData: any[] = [];
-    const seenDays = new Set();
-    
-    // Generate IST formatted dates mapping
-    const toIST = (dateObj: Date) => {
-      return new Date(dateObj.getTime() + (5.5 * 60 * 60 * 1000));
-    };
+    const seenDays = new Set<string>();
 
-    for (const item of data.list) {
+    for (const item of forecastData.list || []) {
       const istDate = toIST(new Date(item.dt * 1000));
-      const dayStr = istDate.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-      const dateStr = istDate.toLocaleDateString('en-US', { timeZone: 'UTC' });
-      
+      const dayStr = istDate.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+      const dateStr = istDate.toLocaleDateString("en-US", { timeZone: "UTC" });
+
       if (!seenDays.has(dateStr)) {
         seenDays.add(dateStr);
         dailyData.push({
           day: dayStr,
           date: dateStr,
           temp: Math.round(item.main.temp),
+          tempMin: Math.round(item.main.temp_min),
+          tempMax: Math.round(item.main.temp_max),
           main: item.weather[0].main,
           condition: item.weather[0].main,
           description: item.weather[0].description,
-          windSpeed: Math.round(item.wind.speed * 3.6), 
-          rainProb: Math.round(item.pop * 100), 
-          icon: item.weather[0].icon
+          windSpeed: Math.round((item.wind?.speed || 0) * 3.6),
+          rainProb: Math.round((item.pop || 0) * 100),
+          icon: item.weather[0].icon,
         });
       }
     }
 
-    const currentTemp = Math.round(data.list[0].main.temp);
-    const currentWind = Math.round(data.list[0].wind.speed * 3.6);
-    const currentRainProb = Math.round(data.list[0].pop * 100);
+    const hourly = (forecastData.list || []).slice(0, 8).map((item: any) => {
+      const istDate = toIST(new Date(item.dt * 1000));
+      const hour = istDate.getUTCHours();
+      const ampm = hour >= 12 ? "PM" : "AM";
+      const hr12 = hour % 12 || 12;
+      return {
+        time: `${hr12} ${ampm}`,
+        temp: Math.round(item.main.temp),
+        rainProb: Math.round((item.pop || 0) * 100),
+        windSpeed: Math.round((item.wind?.speed || 0) * 3.6),
+        condition: item.weather[0].main,
+        icon: item.weather[0].icon,
+      };
+    });
+
+    const currentTemp = Math.round(currentData.main?.temp ?? 0);
+    const feelsLike = Math.round(currentData.main?.feels_like ?? currentTemp);
+    const currentWind = Math.round((currentData.wind?.speed ?? 0) * 3.6);
+    const currentRainProb = Math.round((forecastData.list?.[0]?.pop ?? 0) * 100);
     const isSprayWindow = currentWind < 15 && currentRainProb < 30 && currentTemp >= 15 && currentTemp <= 35;
+
+    const liveCity = currentData.name || label || "Your Location";
+    const country = currentData.sys?.country || "IN";
 
     res.json({
       temp: currentTemp,
-      humidity: data.list[0].main.humidity,
+      feelsLike,
+      humidity: currentData.main?.humidity ?? 0,
+      pressure: currentData.main?.pressure ?? 0,
+      visibility: currentData.visibility ? Math.round(currentData.visibility / 1000) : null,
       windSpeed: currentWind,
       rainProb: currentRainProb,
-      uvIndex: 0, 
       sprayWindow: isSprayWindow,
-      condition: data.list[0].weather[0].main,
-      forecast: dailyData
+      condition: currentData.weather?.[0]?.main || "Clear",
+      description: currentData.weather?.[0]?.description || "",
+      icon: currentData.weather?.[0]?.icon || null,
+      city: liveCity,
+      country,
+      updatedAt: new Date((currentData.dt || Math.floor(Date.now() / 1000)) * 1000).toISOString(),
+      isLive: true,
+      hourly,
+      forecast: dailyData,
     });
-    
   } catch (error: any) {
     console.error("Weather API Error:", error.message || error);
     res.status(500).json(createErrorResponse("Failed to fetch weather data.", "INTERNAL_SERVER_ERROR"));
   }
 });
 
+const sprayRecCache = new Map<string, { payload: Record<string, unknown>; timestamp: number }>();
+const SPRAY_CACHE_TTL_MS = 15 * 60 * 1000;
+const SPRAY_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+
 router.post("/spray-recommendation", dataLimiter, async (req, res) => {
   try {
     const { forecastData } = req.body;
-    
-    const systemPrompt = `You are an expert AI agronomist analyzing weather data. 
+    const firstDay = Array.isArray(forecastData) && forecastData.length > 0 ? forecastData[0] : null;
+    const cacheKey = firstDay
+      ? `${firstDay.date || firstDay.day || ""}|${firstDay.temp}|${firstDay.windSpeed}|${firstDay.rainProb}|${firstDay.condition}`
+      : "empty";
+
+    const cached = sprayRecCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < SPRAY_CACHE_TTL_MS) {
+      return res.json(cached.payload);
+    }
+
+    const systemPrompt = `You are an expert AI agronomist analyzing live weather data.
 Given the following weather forecast, determine if the next few days are suitable for spraying pesticide.
 Consider:
 - High wind speed (>15 km/h) causes spray drift.
 - High rain probability (>30%) washes away chemicals.
-- Extreme temperatures are generally poor.
+- Extreme temperatures (<15°C or >35°C) are generally poor.
 Respond in JSON format: { "recommendation": "Spray Now / Wait", "reasoning": "Simple, short reasoning.", "isGood": true }.`;
 
-    if (isGeminiEnabled()) {
-      try {
-        const ai = initGemini();
-        const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
-          contents: [
-            systemPrompt,
-            "Forecast: " + JSON.stringify(forecastData)
-          ],
-          config: { responseMimeType: "application/json" }
-        });
-        
-        res.json(JSON.parse(response.text || '{}'));
-        return;
-      } catch (geminiError: any) {
-        console.error("Gemini Spray recommendation Error:", geminiError);
+    if (isGeminiEnabled() && firstDay) {
+      const ai = initGemini();
+      for (const model of SPRAY_MODELS) {
+        try {
+          const response = await ai.models.generateContent({
+            model,
+            contents: [systemPrompt, "Forecast: " + JSON.stringify(forecastData)],
+            config: { responseMimeType: "application/json" },
+          });
+          const parsed = JSON.parse(response.text || "{}");
+          if (typeof parsed?.isGood === "boolean" && parsed?.recommendation) {
+            sprayRecCache.set(cacheKey, { payload: parsed, timestamp: Date.now() });
+            return res.json(parsed);
+          }
+        } catch (geminiError: any) {
+          const status = geminiError?.status ?? geminiError?.code ?? "ERR";
+          console.warn(`[spray-rec] ${model} unavailable (${status}), trying fallback.`);
+        }
       }
     }
 
-    const firstDay = forecastData && forecastData.length > 0 ? forecastData[0] : null;
+    // Rule-based advisory derived strictly from the live OpenWeather forecast passed in
     let isGood = true;
-    let reasoning = "Conditions look acceptable for spraying.";
-    
+    let reasoning = "Conditions from the live forecast look acceptable for spraying.";
+
     if (firstDay) {
-       if (firstDay.windSpeed > 15 && firstDay.rainProb > 30) {
-          isGood = false;
-          reasoning = "High winds and rain risk make spraying unsafe.";
-       } else if (firstDay.windSpeed > 15) {
-         isGood = false;
-         reasoning = "High winds may cause spray drift.";
-       } else if (firstDay.rainProb > 30) {
-         isGood = false;
-         reasoning = "High probability of rain could wash away spray.";
-       } else if (firstDay.temp < 15 || firstDay.temp > 35) {
-         isGood = false;
-         reasoning = "Temperature is outside the optimal range for spraying.";
-       }
+      if (firstDay.windSpeed > 15 && firstDay.rainProb > 30) {
+        isGood = false;
+        reasoning = "High winds and rain risk in the live forecast make spraying unsafe.";
+      } else if (firstDay.windSpeed > 15) {
+        isGood = false;
+        reasoning = `Wind speed (${firstDay.windSpeed} km/h) may cause spray drift.`;
+      } else if (firstDay.rainProb > 30) {
+        isGood = false;
+        reasoning = `Rain probability (${firstDay.rainProb}%) could wash away spray.`;
+      } else if (firstDay.temp < 15 || firstDay.temp > 35) {
+        isGood = false;
+        reasoning = `Temperature (${firstDay.temp}°C) is outside the optimal 15–35°C spray range.`;
+      }
     }
-    res.json({
+
+    const rulePayload = {
       recommendation: isGood ? "Spray Now" : "Wait",
-      reasoning: reasoning,
-      isGood: isGood
-    });
-    
+      reasoning,
+      isGood,
+    };
+    sprayRecCache.set(cacheKey, { payload: rulePayload, timestamp: Date.now() });
+    res.json(rulePayload);
   } catch (error: any) {
     console.error("Spray recommendation exception:", error.message || error);
     res.status(500).json(createErrorResponse("Failed to generate recommendation", "INTERNAL_SERVER_ERROR"));

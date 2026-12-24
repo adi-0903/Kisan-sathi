@@ -4,6 +4,9 @@ import { createErrorResponse } from "../utils/errors";
 import { eq } from "drizzle-orm";
 import { db } from "../../src/db/index.js";
 import { appData } from "../../src/db/schema.js";
+import { classifyCommodity, type MarketCategory, type MarketUnit } from "../../src/lib/marketCategory.js";
+
+export type { MarketCategory, MarketUnit };
 
 const router = Router();
 
@@ -22,6 +25,20 @@ interface StoredPriceRecord {
 const marketCache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 30 * 60 * 1000;
 
+const ALL_INDIA_STAPLES = [
+  "Wheat",
+  "Paddy(Common)",
+  "Maize",
+  "Mustard",
+  "Cotton",
+  "Potato",
+  "Onion",
+  "Tomato",
+  "Apple",
+  "Banana",
+  "Pomegranate",
+];
+
 function normalizeState(raw?: unknown): string {
   const s = typeof raw === "string" ? raw.trim() : "";
   return s && s.length <= 60 ? s : "Punjab";
@@ -35,48 +52,116 @@ function toISODateKey(arrivalDate?: string): string {
   return arrivalDate;
 }
 
+const RESOURCE_ID = "9ef84268-d588-465a-a308-a864a43d0070";
+
+async function fetchAgmarknetRecords(
+  apiKey: string,
+  state: string,
+  commodityFilter?: string
+): Promise<Array<Record<string, unknown>>> {
+  const baseUrl = `https://api.data.gov.in/resource/${RESOURCE_ID}`;
+
+  if (state.toLowerCase() === "all india") {
+    const targets = commodityFilter ? [commodityFilter] : ALL_INDIA_STAPLES;
+    const perLimit = commodityFilter ? "100" : "15";
+    const results = await Promise.allSettled(
+      targets.map(async (commodity) => {
+        const params = new URLSearchParams({
+          "api-key": apiKey,
+          format: "json",
+          limit: perLimit,
+          "filters[commodity]": commodity,
+        });
+        const resp = await fetch(`${baseUrl}?${params.toString()}`);
+        if (!resp.ok) return [];
+        const data = (await resp.json()) as { records?: Array<Record<string, unknown>> };
+        return Array.isArray(data?.records) ? data.records : [];
+      })
+    );
+    return results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  }
+
+  const params = new URLSearchParams({
+    "api-key": apiKey,
+    format: "json",
+    limit: "1000",
+    "filters[state.keyword]": state,
+  });
+  if (commodityFilter) {
+    params.set("filters[commodity]", commodityFilter);
+  }
+
+  const firstResp = await fetch(`${baseUrl}?${params.toString()}`);
+  if (!firstResp.ok) {
+    throw Object.assign(new Error(`Market API Error: ${firstResp.statusText}`), {
+      status: firstResp.status,
+    });
+  }
+
+  const firstData = (await firstResp.json()) as {
+    total?: number;
+    records?: Array<Record<string, unknown>>;
+  };
+  let records = Array.isArray(firstData?.records) ? firstData.records : [];
+  const total = Number(firstData?.total) || records.length;
+
+  // Fetch one additional page if state exceeds 1,000 lots so crops aren't truncated
+  if (!commodityFilter && total > records.length && records.length === 1000) {
+    params.set("offset", "1000");
+    try {
+      const nextResp = await fetch(`${baseUrl}?${params.toString()}`);
+      if (nextResp.ok) {
+        const nextData = (await nextResp.json()) as { records?: Array<Record<string, unknown>> };
+        if (Array.isArray(nextData?.records)) {
+          records = records.concat(nextData.records);
+        }
+      }
+    } catch {
+      // Keep first 1,000 real records if page 2 times out
+    }
+  }
+
+  return records;
+}
+
 router.get("/", dataLimiter, async (req, res) => {
   try {
     const state = normalizeState(req.query.state);
+    const rawCommodity = typeof req.query.commodity === "string" ? req.query.commodity.trim() : "";
+    const commodityFilter = rawCommodity && rawCommodity.length <= 60 ? rawCommodity : undefined;
     const apiKey = process.env.DATAGOVIN_API_KEY;
     if (!apiKey) {
-      console.warn("DATAGOVIN_API_KEY missing - returning sample market prices.");
-      return res.json([
-        { crop: "Wheat", today: 2275, minPrice: 2240, maxPrice: 2300, yesterday: 2250, change: 1.11, mandi: "Khanna", district: "Ludhiana", state: "Punjab", variety: "FAQ", grade: "Grade A", arrivalDate: new Date().toLocaleDateString("en-IN"), isSample: true },
-        { crop: "Rice (Paddy)", today: 2203, minPrice: 2180, maxPrice: 2220, yesterday: 2203, change: 0, mandi: "Ludhiana", district: "Ludhiana", state: "Punjab", variety: "PR-126", grade: "FAQ", arrivalDate: new Date().toLocaleDateString("en-IN"), isSample: true },
-        { crop: "Maize", today: 2090, minPrice: 2050, maxPrice: 2120, yesterday: 2110, change: -0.95, mandi: "Jalandhar", district: "Jalandhar", state: "Punjab", variety: "Hybrid", grade: "FAQ", arrivalDate: new Date().toLocaleDateString("en-IN"), isSample: true },
-        { crop: "Potato", today: 850, minPrice: 800, maxPrice: 920, yesterday: 830, change: 2.41, mandi: "Amritsar", district: "Amritsar", state: "Punjab", variety: "Local", grade: "Medium", arrivalDate: new Date().toLocaleDateString("en-IN"), isSample: true },
-        { crop: "Mustard", today: 5650, minPrice: 5580, maxPrice: 5710, yesterday: 5600, change: 0.89, mandi: "Patiala", district: "Patiala", state: "Punjab", variety: "Other", grade: "FAQ", arrivalDate: new Date().toLocaleDateString("en-IN"), isSample: true },
-        { crop: "Cotton", today: 6620, minPrice: 6550, maxPrice: 6700, yesterday: 6700, change: -1.19, mandi: "Bathinda", district: "Bathinda", state: "Punjab", variety: "Medium", grade: "FAQ", arrivalDate: new Date().toLocaleDateString("en-IN"), isSample: true },
-      ]);
+      res.status(503).json(
+        createErrorResponse(
+          "Live Mandi API is not configured (missing DATAGOVIN_API_KEY).",
+          "SERVICE_UNAVAILABLE"
+        )
+      );
+      return;
     }
 
-    const cacheKey = state.toLowerCase();
+    const isAllIndia = state.toLowerCase() === "all india";
+    const cacheKey = `${state.toLowerCase()}:${(commodityFilter || "").toLowerCase()}`;
     const now = Date.now();
     const cached = marketCache.get(cacheKey);
     if (cached && now - cached.timestamp < CACHE_TTL_MS && req.query.refresh !== "true") {
       return res.json(cached.data);
     }
 
-    const params = new URLSearchParams({
-      "api-key": apiKey,
-      format: "json",
-      limit: "50",
-      "filters[state.keyword]": state,
-    });
-    const url = `https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070?${params.toString()}`;
-    const response = await fetch(url);
-
-    if (!response.ok) {
-      res.status(response.status).json(createErrorResponse(`Market API Error: ${response.statusText}`, "BAD_GATEWAY"));
+    let records: Array<Record<string, unknown>>;
+    try {
+      records = await fetchAgmarknetRecords(apiKey, state, commodityFilter);
+    } catch (fetchErr: any) {
+      const status = typeof fetchErr?.status === "number" ? fetchErr.status : 502;
+      res
+        .status(status)
+        .json(createErrorResponse(fetchErr?.message || "Market API Error", "BAD_GATEWAY"));
       return;
     }
 
-    const parsedData = (await response.json()) as { records?: Array<Record<string, unknown>> };
-    const records = Array.isArray(parsedData?.records) ? parsedData.records : [];
-
     // Load date-aware price history from DB (v2 key prevents legacy bad baselines like Cauliflower -72%)
-    const historyDocId = `market_cache:history_v2_${cacheKey}`;
+    const stateKey = state.toLowerCase().replace(/\s+/g, "_");
+    const historyDocId = `market_cache:history_v2_${stateKey}`;
     let history: Record<string, StoredPriceRecord> = {};
     try {
       const [row] = await db.select().from(appData).where(eq(appData.id, historyDocId));
@@ -96,6 +181,7 @@ router.get("/", dataLimiter, async (req, res) => {
     for (const r of records) {
       const crop = String(r.commodity || "Unknown").trim();
       const market = String(r.market || "Unknown").trim();
+      const recordState = String(r.state || state).trim();
       const district = String(r.district || "").trim();
       const variety = String(r.variety || "").trim();
       const grade = String(r.grade || "").trim();
@@ -107,7 +193,9 @@ router.get("/", dataLimiter, async (req, res) => {
 
       if (currentPrice <= 0) continue;
 
-      const lotKey = `${crop}|${market}|${variety}|${grade}`;
+      const lotKey = isAllIndia
+        ? `${recordState}|${crop}|${market}|${variety}|${grade}`
+        : `${crop}|${market}|${variety}|${grade}`;
       if (seenLots.has(lotKey)) continue;
       seenLots.add(lotKey);
 
@@ -116,17 +204,14 @@ router.get("/", dataLimiter, async (req, res) => {
       let change: number | null = null;
 
       if (!prevRecord) {
-        // First time seeing this exact lot — record today's baseline without faking a % move
         history[lotKey] = { price: currentPrice, date: arrivalKey };
       } else if (prevRecord.date === arrivalKey) {
-        // Same day refresh — keep comparing against true previous day's price if we have one
         if (typeof prevRecord.prevPrice === "number" && prevRecord.prevPrice > 0) {
           yesterdayPrice = prevRecord.prevPrice;
           change = Number((((currentPrice - yesterdayPrice) / yesterdayPrice) * 100).toFixed(2));
         }
         history[lotKey] = { ...prevRecord, price: currentPrice };
       } else {
-        // New arrival date! Roll yesterday forward cleanly
         yesterdayPrice = prevRecord.price;
         if (yesterdayPrice > 0) {
           change = Number((((currentPrice - yesterdayPrice) / yesterdayPrice) * 100).toFixed(2));
@@ -139,20 +224,29 @@ router.get("/", dataLimiter, async (req, res) => {
         };
       }
 
+      const { category, unit } = classifyCommodity(crop);
+      const divisor = unit === "kg" ? 100 : 1;
+      const toUnit = (val: number) =>
+        unit === "kg" ? Number((val / divisor).toFixed(2)) : Math.round(val);
+
       formatted.push({
         crop,
+        category,
+        unit,
         today: currentPrice,
         minPrice,
         maxPrice,
         yesterday: yesterdayPrice,
+        pricePerUnit: toUnit(currentPrice),
+        minPricePerUnit: toUnit(minPrice),
+        maxPricePerUnit: toUnit(maxPrice),
         change,
         mandi: market,
         district,
-        state: String(r.state || state).trim(),
+        state: recordState,
         variety,
         grade,
         arrivalDate,
-        isSample: false,
       });
     }
 
@@ -162,7 +256,7 @@ router.get("/", dataLimiter, async (req, res) => {
       await db.insert(appData).values({
         id: historyDocId,
         collection: "market_cache",
-        docId: `history_v2_${cacheKey}`,
+        docId: `history_v2_${stateKey}`,
         data: JSON.stringify(history),
         createdAt: nowIso,
         updatedAt: nowIso,

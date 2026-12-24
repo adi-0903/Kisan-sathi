@@ -1,39 +1,118 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Cloud, ChevronRight, AlertTriangle, Sprout, Plus, Leaf, Package, TestTube2, Crown, Clock, X, Landmark, ShoppingCart, HardHat, Store, Tractor, Smartphone, Download } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  Cloud,
+  CloudDrizzle,
+  CloudFog,
+  CloudLightning,
+  CloudMoon,
+  CloudRain,
+  CloudSun,
+  Download,
+  Droplets,
+  HardHat,
+  Landmark,
+  Leaf,
+  Moon,
+  Package,
+  Plus,
+  ScanLine,
+  ShoppingBag,
+  Smartphone,
+  Snowflake,
+  Sprout,
+  Store,
+  Sun,
+  TrendingUp,
+  Wind,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import { useSyncState } from '../lib/store';
 import { useAuth } from '../lib/AuthContext';
 import { Task } from './TasksScreen';
-import { motion, AnimatePresence } from 'motion/react';
-import { fetchWeather, fetchSprayRecommendation } from '../lib/api';
+import { fetchSprayRecommendation, fetchWeather } from '../lib/api';
+import { resolveUserWeatherQuery } from '../lib/location';
 import { PremiumModal } from '../components/PremiumModal';
 import { useSubscription } from '../lib/subscription';
-import {
-  Tilt3DCard,
-  AnimatedCounter,
-  AmbientParticles,
-  PulseRadarDot,
-  StaggerReveal,
-  StaggerTile,
-} from '../components/Motion3D';
+import { AnimatedCounter, StaggerReveal, StaggerTile, Tilt3DCard } from '../components/Motion3D';
+
+function capitalizeName(raw?: string): string {
+  const first = (raw || 'Kisan').trim().split(/\s+/)[0] || 'Kisan';
+  return first.charAt(0).toUpperCase() + first.slice(1);
+}
+
+function WeatherLineIcon({
+  iconCode,
+  condition,
+  size = 20,
+  className = '',
+}: {
+  iconCode?: string | null;
+  condition?: string;
+  size?: number;
+  className?: string;
+}) {
+  const code = (iconCode || '').toLowerCase();
+  const cond = (condition || '').toLowerCase();
+  const isNight = code.endsWith('n');
+
+  if (code.startsWith('11') || cond.includes('thunder')) {
+    return <CloudLightning size={size} strokeWidth={1.8} className={className} aria-hidden="true" />;
+  }
+  if (code.startsWith('09') || cond.includes('drizzle')) {
+    return <CloudDrizzle size={size} strokeWidth={1.8} className={className} aria-hidden="true" />;
+  }
+  if (code.startsWith('10') || cond.includes('rain')) {
+    return <CloudRain size={size} strokeWidth={1.8} className={className} aria-hidden="true" />;
+  }
+  if (code.startsWith('13') || cond.includes('snow')) {
+    return <Snowflake size={size} strokeWidth={1.8} className={className} aria-hidden="true" />;
+  }
+  if (code.startsWith('50') || cond.includes('mist') || cond.includes('fog') || cond.includes('haze')) {
+    return <CloudFog size={size} strokeWidth={1.8} className={className} aria-hidden="true" />;
+  }
+  if (code.startsWith('02')) {
+    return isNight ? (
+      <CloudMoon size={size} strokeWidth={1.8} className={className} aria-hidden="true" />
+    ) : (
+      <CloudSun size={size} strokeWidth={1.8} className={className} aria-hidden="true" />
+    );
+  }
+  if (code.startsWith('03') || code.startsWith('04') || cond.includes('cloud')) {
+    return <Cloud size={size} strokeWidth={1.8} className={className} aria-hidden="true" />;
+  }
+  if (isNight) {
+    return <Moon size={size} strokeWidth={1.8} className={className} aria-hidden="true" />;
+  }
+  return <Sun size={size} strokeWidth={1.8} className={className} aria-hidden="true" />;
+}
 
 export function HomeScreen() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [tasks] = useSyncState<Task[]>('ks_tasks', []);
+  const [tasks, setTasks] = useSyncState<Task[]>('ks_tasks', []);
   const [crops] = useSyncState<any[]>('ks_crops', []);
 
   const [weatherData, setWeatherData] = useState<any>(null);
   const [sprayRec, setSprayRec] = useState<any>(null);
   const [weatherError, setWeatherError] = useState<string | null>(null);
+  const [forecastOpen, setForecastOpen] = useState(false);
+
   const [showPremium, setShowPremium] = useState(false);
   const [showAlertPopUp, setShowAlertPopUp] = useState(false);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
 
   useEffect(() => {
-    const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone;
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as unknown as { standalone?: boolean }).standalone;
     let dismissed = false;
     try {
       dismissed = !!localStorage.getItem('ks_dismiss_pwa_banner');
@@ -68,29 +147,46 @@ export function HomeScreen() {
 
   useEffect(() => {
     let active = true;
-    fetchWeather()
-      .then(data => {
+    resolveUserWeatherQuery({
+      city: user?.city,
+      district: user?.district,
+      state: user?.state,
+    })
+      .then((query) => fetchWeather(query))
+      .then((data) => {
         if (!active) return;
         setWeatherData(data);
+        setWeatherError(null);
         return fetchSprayRecommendation(data.forecast);
       })
-      .then(rec => {
+      .then((rec) => {
         if (active && rec) setSprayRec(rec);
       })
-      .catch(err => {
-        if (active) setWeatherError(err.message);
+      .catch((err) => {
+        if (active) setWeatherError(err?.message || 'Weather offline');
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.city, user?.district, user?.state]);
 
   const currentLang = i18n.language || 'en';
   const isHindi = currentLang.startsWith('hi');
   const isPa = currentLang.startsWith('pa');
 
-  const upcomingTasks = (tasks || []).filter(t => !t.completed).slice(0, 3);
-  
+  const upcomingTasks = useMemo(
+    () => (tasks || []).filter((task) => !task.completed).slice(0, 3),
+    [tasks]
+  );
+
+  const toggleTaskDone = (taskId: Task['id']) => {
+    setTasks(
+      (tasks || []).map((task) =>
+        task.id === taskId ? { ...task, completed: !task.completed } : task
+      )
+    );
+  };
+
   const greetingText = () => {
     const hour = new Date().getHours();
     if (hour < 12) return isHindi ? 'सुप्रभात' : isPa ? 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ' : 'Good Morning';
@@ -98,96 +194,75 @@ export function HomeScreen() {
     return isHindi ? 'शुभ संध्या' : isPa ? 'ਸ਼ੁਭ ਸ਼ਾਮ' : 'Good Evening';
   };
 
-  const renderTwoLineLabel = (label: string) => {
-    const spaceIndex = label.indexOf(' ');
-    if (spaceIndex === -1) return label;
-    return (
-      <>
-        {label.slice(0, spaceIndex)}
-        <br />
-        {label.slice(spaceIndex + 1)}
-      </>
-    );
-  };
+  const firstName = capitalizeName(user?.name);
+  const sprayIsGood = sprayRec ? !!sprayRec.isGood : weatherData?.sprayWindow;
+  const miniHourly: any[] = Array.isArray(weatherData?.hourly) ? weatherData.hourly.slice(0, 4) : [];
+  const forecastDays: any[] = Array.isArray(weatherData?.forecast) ? weatherData.forecast.slice(1, 5) : [];
 
   return (
-    <div className="space-y-6">
-      {/* Immersive 3D Aurora Hero Banner */}
-      <div className="ks-aurora-hero rounded-b-[32px] p-5 pt-6 pb-11 shadow-[0_18px_40px_-14px_rgba(0,57,22,0.5)] relative overflow-hidden">
-        {/* Dot-grid texture & floating ambient pollen particles */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 ks-dot-grid opacity-55" />
-        <AmbientParticles count={12} />
-        {/* Floating 3D depth glass rings */}
-        <div aria-hidden="true" className="pointer-events-none absolute -top-10 -right-10 w-44 h-44 rounded-full bg-[#FEB64D]/22 blur-2xl ks-float-slow" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-12 -left-10 w-40 h-40 rounded-full bg-[#8ED799]/20 blur-2xl" />
-        <div aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 right-0 h-14 bg-white/5 rounded-t-[100%] translate-y-6 scale-110" />
-
-        <header className="flex justify-between items-center relative z-10 gap-3">
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-          >
-            <h1 className="text-[10px] text-[#9FE9A9] font-bold uppercase tracking-widest mb-1 flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1">
-                <Leaf size={11} /> KisanSaathi
+    <div className="min-h-screen bg-[#F7FAF3] dark:bg-[#101410] pb-6">
+      {/* Top Header — exact Stitch match */}
+      <header className="px-4 pt-5 pb-4 flex items-center justify-between gap-3">
+        <motion.div
+          initial={{ opacity: 0, x: -12 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+          className="min-w-0 flex flex-col gap-1"
+        >
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#005223] text-white dark:bg-[#16341E] dark:text-[#8ED799] dark:border dark:border-[#8ED799]/30 shrink-0">
+              <Leaf size={16} strokeWidth={2} aria-hidden="true" />
+            </span>
+            <span className="font-display text-[17px] text-[#181D18] dark:text-[#E0E4DC] tracking-tight">
+              KisanSaathi
+            </span>
+            {!isExpired ? (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#DCEEDC] text-[#005223] dark:bg-[#16341E]/85 dark:text-[#BFEAC5] dark:border dark:border-[#8ED799]/25 text-[11px] font-semibold"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#005223] dark:bg-[#8ED799]" aria-hidden="true" />
+                {daysLeft}d Free
               </span>
-              {!isExpired ? (
-                <span className="ks-glass text-white rounded-full px-2.5 py-0.5 text-[9px] font-semibold inline-flex items-center gap-1">
-                  <PulseRadarDot color="emerald" /> {daysLeft}d Free
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowPremium(true)}
-                  className="bg-gradient-to-r from-red-500 to-rose-600 text-white rounded-full px-2 py-0.5 text-[9px] font-black shadow-sm inline-flex items-center gap-0.5"
-                >
-                  <AlertTriangle size={9} /> EXPIRED
-                </button>
-              )}
+            ) : (
               <button
                 type="button"
                 onClick={() => setShowPremium(true)}
-                className="bg-gradient-to-r from-[#C4841D] to-[#FEB64D] text-[#181D18] rounded-full px-2 py-0.5 text-[9px] font-black shadow-sm inline-flex items-center gap-0.5 ks-shimmer"
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[11px] font-bold"
               >
-                <Crown size={9} /> PRO
+                <AlertTriangle size={11} />
+                EXPIRED
               </button>
-            </h1>
-            <h2 className="font-display text-2xl text-white tracking-tight flex flex-wrap items-center gap-1.5 drop-shadow-sm">
-              <span>{greetingText()},</span>
-              <span className="text-[#FEB64D]">{user?.name?.split(' ')[0] || 'Kisan'}</span>
-            </h2>
-          </motion.div>
+            )}
+          </div>
+          <h1 className="font-display text-[25px] leading-snug text-[#181D18] dark:text-[#E0E4DC] tracking-tight truncate">
+            {greetingText()}, {firstName}
+          </h1>
+        </motion.div>
 
-          <motion.button
-            type="button"
-            aria-label="Open profile"
-            initial={{ opacity: 0, scale: 0.75, rotate: -10 }}
-            animate={{ opacity: 1, scale: 1, rotate: 0 }}
-            whileHover={{ scale: 1.08, rotate: 4 }}
-            whileTap={{ scale: 0.92 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 20 }}
-            className="ks-glass p-1.5 rounded-2xl cursor-pointer shrink-0"
-            onClick={() => navigate('/profile')}
-          >
-            <div className="w-10 h-10 bg-gradient-to-br from-white to-[#ECEFE7] text-[#005223] rounded-xl flex items-center justify-center font-display text-lg uppercase shadow-inner">
-              {user?.name?.charAt(0) || 'K'}
-            </div>
-          </motion.button>
-        </header>
-      </div>
+        <motion.button
+          type="button"
+          aria-label={`Open ${firstName}'s profile`}
+          initial={{ opacity: 0, scale: 0.85 }}
+          animate={{ opacity: 1, scale: 1 }}
+          whileTap={{ scale: 0.94 }}
+          onClick={() => navigate('/profile')}
+          className="w-11 h-11 rounded-full bg-white text-[#005223] border border-[#BFC9BD] dark:bg-[#232823] dark:text-[#8ED799] dark:border-[#8ED799]/35 font-display text-lg uppercase flex items-center justify-center shrink-0 shadow-[0_8px_20px_-8px_rgba(0,82,35,0.2)] dark:shadow-none"
+        >
+          {firstName.charAt(0)}
+        </motion.button>
+      </header>
 
-      <div className="px-5 space-y-6 -mt-4 relative z-20 pb-10">
-        {/* PWA Install Banner */}
+      <main className="px-4 flex flex-col gap-5">
+        {/* Optional PWA Install Banner */}
         <AnimatePresence>
           {showInstallBanner && (
             <motion.section
-              initial={{ opacity: 0, height: 0, y: -10 }}
+              initial={{ opacity: 0, height: 0, y: -8 }}
               animate={{ opacity: 1, height: 'auto', y: 0 }}
-              exit={{ opacity: 0, height: 0, y: -10 }}
-              className="bg-gradient-to-r from-[#062416] to-[#0d3823] text-white rounded-[20px] p-4 shadow-md relative overflow-hidden border border-emerald-900/50"
+              exit={{ opacity: 0, height: 0, y: -8 }}
+              className="bg-[#062416] text-white rounded-2xl p-3.5 relative overflow-hidden border border-[#236B38]/60"
             >
-              <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 rounded-full blur-xl" />
               <button
                 type="button"
                 aria-label="Dismiss install banner"
@@ -198,293 +273,409 @@ export function HomeScreen() {
                   } catch {}
                   setShowInstallBanner(false);
                 }}
-                className="absolute top-3 right-3 text-green-300/80 hover:text-white transition-colors bg-white/10 rounded-full p-1"
+                className="absolute top-2.5 right-2.5 text-green-200/80 hover:text-white bg-white/10 rounded-full p-1"
               >
-                <X size={14} />
+                <X size={13} />
               </button>
-              
-              <div className="flex items-start space-x-3.5 pr-6">
-                <div className="bg-emerald-500/20 p-2.5 rounded-2xl text-emerald-400">
-                  <Smartphone size={20} className="animate-pulse" />
+              <div className="flex items-center gap-3 pr-7">
+                <div className="bg-[#8ED799]/18 p-2 rounded-xl text-[#8ED799] shrink-0">
+                  <Smartphone size={18} />
                 </div>
-                <div className="text-left space-y-1">
-                  <h4 className="text-sm font-black text-white">Install Kisan Saathi</h4>
-                  <p className="text-[11px] text-green-200/80 leading-relaxed font-medium">
-                    Run full-screen, offline-ready & lightning fast on your phone or desktop screen!
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-xs font-bold text-white">Install KisanSaathi App</h2>
+                  <p className="text-[11px] text-green-100/80 truncate">
+                    Offline-ready &amp; faster on your home screen.
                   </p>
-                  <div className="pt-2">
-                    <button 
-                      onClick={() => navigate('/install-app')}
-                      className="bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] font-black px-4 py-1.5 rounded-full shadow-sm active:scale-95 transition-all flex items-center space-x-1"
-                    >
-                      <Download size={10} />
-                      <span>Configure App Now</span>
-                    </button>
-                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/install-app')}
+                  className="shrink-0 bg-[#8ED799] text-[#003916] text-[11px] font-bold px-3 py-1.5 rounded-full inline-flex items-center gap-1 active:scale-95 transition-transform"
+                >
+                  <Download size={12} />
+                  Install
+                </button>
               </div>
             </motion.section>
           )}
         </AnimatePresence>
 
-        {/* 3D Tilt Weather & Spray Widget */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: 'spring', stiffness: 280, damping: 24, delay: 0.08 }}
-        >
-          <Tilt3DCard
-            maxTilt={7}
-            onClick={() => navigate('/weather')}
-            ariaLabel="Open Weather and Spray Advisory"
-            className="w-full text-left ks-depth-card rounded-3xl p-4 min-h-[76px] flex items-center justify-between gap-3"
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-13 h-13 rounded-2xl bg-gradient-to-br from-[#F1F5ED] to-[#ECEFE7] dark:from-[#272B26] dark:to-[#181D18] text-[#005223] dark:text-[#8ED799] flex items-center justify-center shadow-inner shrink-0 ks-float-slow">
-                {weatherData?.forecast?.[0]?.icon ? (
-                  <img src={`https://openweathermap.org/img/wn/${weatherData.forecast[0].icon}.png`} alt="weather" className="w-9 h-9 drop-shadow-sm" />
-                ) : (
-                  <Cloud size={26} aria-hidden="true" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 leading-none">
-                  {weatherData ? (
-                    <span className="font-display text-2xl text-[#181D18] dark:text-[#E0E4DC]">
-                      <AnimatedCounter value={Number(weatherData.temp) || 0} suffix="°C" />
-                    </span>
-                  ) : (
-                    <span className="text-base font-bold text-[#181D18] dark:text-[#E0E4DC]">
-                      {weatherError ? 'Weather Offline' : 'Loading...'}
-                    </span>
-                  )}
-                  {sprayRec && sprayRec.isGood && (
-                    <span className="inline-flex items-center gap-1.5 text-[10px] bg-[#236B38]/12 dark:bg-[#236B38] text-[#005223] dark:text-[#9FE9A9] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider">
-                      <PulseRadarDot color="emerald" /> Good to Spray
-                    </span>
-                  )}
-                  {sprayRec && !sprayRec.isGood && (
-                    <span className="inline-flex items-center gap-1.5 text-[10px] bg-[#FEB64D]/35 dark:bg-[#835400] text-[#714800] dark:text-[#FFB956] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider">
-                      <PulseRadarDot color="gold" /> Wait to Spray
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-[#404940] dark:text-[#BFC9BD] font-medium mt-1.5 truncate">
-                  {weatherData ? `${weatherData.condition} • View 5-Day Forecast` : weatherError ? 'Tap to retry forecast' : 'Fetching local forecast...'}
-                </p>
-              </div>
-            </div>
-            <div className="w-8 h-8 rounded-full bg-[#F1F5ED] dark:bg-[#272B26] flex items-center justify-center shrink-0">
-              <ChevronRight size={16} className="text-[#005223] dark:text-[#8ED799]" aria-hidden="true" />
-            </div>
-          </Tilt3DCard>
-        </motion.div>
-
-        {/* 3D Shimmering Pro Banner */}
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: 'spring', stiffness: 260, damping: 24, delay: 0.14 }}
-        >
-          <Tilt3DCard
-            maxTilt={7}
-            onClick={() => setShowPremium(true)}
-            className="bg-gradient-to-br from-[#141A14] via-[#1C271C] to-[#003916] rounded-2xl p-4 shadow-[0_14px_30px_-10px_rgba(0,0,0,0.45)] flex justify-between items-center border border-[#FEB64D]/30 ks-shimmer"
-          >
-            <div className="flex items-center gap-3.5 relative z-10">
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#C4841D] to-[#FEB64D] text-[#181D18] flex items-center justify-center shadow-[0_6px_16px_-4px_rgba(254,182,77,0.6)]">
-                <Crown size={20} />
-              </div>
-              <div>
-                <h4 className="font-display text-white text-base leading-tight">Unlock KisanSaathi Pro</h4>
-                <p className="text-[#BFC9BD] text-xs mt-0.5">AI crop scans, PDF reports &amp; voice GPT</p>
-              </div>
-            </div>
-            <div className="bg-white/12 text-[#FEB64D] p-2 rounded-full backdrop-blur-sm relative z-10">
-              <ChevronRight size={16} />
-            </div>
-          </Tilt3DCard>
-        </motion.div>
-
-        {/* 3D Perspective Quick Action Tiles */}
-        <StaggerReveal delay={0.18} className="grid grid-cols-2 gap-3.5">
-          {[
-            {
-              path: '/disease',
-              label: t('diagnose_disease'),
-              sub: 'AI leaf scan',
-              icon: Sprout,
-              bg: 'from-[#005223] to-[#236B38] text-white shadow-[0_10px_20px_-6px_rgba(0,82,35,0.5)]',
-            },
-            {
-              path: '/market',
-              label: t('live_mandi'),
-              sub: '₹/Qtl rates',
-              icon: ChevronRight,
-              bg: 'from-[#835400] to-[#C4841D] text-white shadow-[0_10px_20px_-6px_rgba(196,132,29,0.5)]',
-            },
-            {
-              path: '/schemes',
-              label: t('govt_schemes'),
-              sub: 'Subsidies & KCC',
-              icon: Landmark,
-              bg: 'from-[#1B5E31] to-[#2F7E47] text-white shadow-[0_10px_20px_-6px_rgba(27,94,49,0.45)]',
-            },
-            {
-              path: '/shop',
-              label: 'Agri Shop',
-              sub: 'Seeds & inputs',
-              icon: ShoppingCart,
-              bg: 'from-[#A46809] to-[#FEB64D] text-[#181D18] shadow-[0_10px_20px_-6px_rgba(254,182,77,0.5)]',
-            },
-          ].map((tile) => {
-            const Icon = tile.icon;
-            return (
-              <StaggerTile key={tile.path}>
-                <Tilt3DCard
-                  maxTilt={11}
-                  onClick={() => navigate(tile.path)}
-                  className="ks-depth-card rounded-3xl p-4 min-h-[126px] flex flex-col items-start justify-between group"
-                >
-                  <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${tile.bg} flex items-center justify-center group-hover:scale-110 group-hover:-rotate-3 transition-transform duration-200`}>
-                    <Icon size={23} strokeWidth={2.2} aria-hidden="true" />
-                  </div>
-                  <div className="mt-3">
-                    <span className="font-display text-sm leading-snug text-[#181D18] dark:text-[#E0E4DC] block">
-                      {renderTwoLineLabel(tile.label)}
-                    </span>
-                    <span className="text-[11px] font-medium text-[#404940] dark:text-[#BFC9BD] mt-0.5 block">
-                      {tile.sub}
-                    </span>
-                  </div>
-                </Tilt3DCard>
-              </StaggerTile>
-            );
-          })}
-        </StaggerReveal>
-
-        {/* More Services 3D Orbs */}
+        {/* 1. Live Weather & Spray Advisory Hero Card — exact Stitch canopy-glow layout */}
         <motion.section
-          initial={{ opacity: 0, y: 18 }}
+          aria-label="Live Weather and Spray Advisory"
+          initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, delay: 0.35 }}
+          transition={{ type: 'spring', stiffness: 260, damping: 24, delay: 0.04 }}
         >
-          <h3 className="text-[11px] font-bold text-[#404940] dark:text-[#BFC9BD] tracking-wider uppercase mb-3 px-1 mt-4">
-            More Services
-          </h3>
-          <div className="flex overflow-x-auto gap-3 pb-3 pt-1 scrollbar-hide -mx-5 px-5">
+          <article className="ks-stitch-weather-card rounded-2xl p-4 bg-[#005223] text-white shadow-[0_14px_30px_-10px_rgba(0,82,35,0.42)] dark:text-[#E0E4DC] dark:border dark:border-[#8ED799]/25 dark:shadow-[0_16px_36px_-14px_rgba(0,0,0,0.65)] flex flex-col gap-3.5">
+              {/* Top Row: Icon + Temp + Feels + Location + Toggle Chevron */}
+              <div className="flex items-start justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => navigate('/weather')}
+                  className="flex items-center gap-3.5 text-left min-w-0 flex-1"
+                >
+                  <div className="w-12 h-12 rounded-xl bg-white/14 border border-white/15 dark:bg-[#16341E]/75 dark:border-[#8ED799]/25 flex items-center justify-center text-[#FEB64D] shrink-0">
+                    <WeatherLineIcon
+                      iconCode={weatherData?.icon || weatherData?.forecast?.[0]?.icon}
+                      condition={weatherData?.condition}
+                      size={26}
+                    />
+                  </div>
+                  <div className="min-w-0 flex flex-col">
+                    <div className="flex items-baseline gap-2.5 flex-wrap">
+                      {weatherData ? (
+                        <span className="font-display text-[32px] leading-none text-white dark:text-[#E0E4DC]">
+                          <AnimatedCounter value={Number(weatherData.temp) || 0} suffix="°C" />
+                        </span>
+                      ) : (
+                        <span className="font-display text-xl text-white dark:text-[#E0E4DC]">
+                          {weatherError ? 'Weather Offline' : 'Loading...'}
+                        </span>
+                      )}
+                      {weatherData && (
+                        <span className="text-xs font-medium text-[#D6F2DA] dark:text-[#BFC9BD] whitespace-nowrap">
+                          Feels {weatherData.feelsLike ?? weatherData.temp}°C
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[15px] font-medium text-[#E8F8EA] dark:text-[#E0E4DC] mt-0.5 truncate">
+                      {weatherData
+                        ? `${weatherData.city || 'Your Location'} • ${weatherData.condition}`
+                        : weatherError
+                          ? 'Tap to retry live weather'
+                          : 'Fetching live forecast...'}
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  aria-expanded={forecastOpen}
+                  aria-label="Toggle 5-day forecast"
+                  onClick={() => setForecastOpen((o) => !o)}
+                  className="w-10 h-10 rounded-full bg-white/15 dark:bg-[#232823]/85 dark:border dark:border-[#404940] text-white dark:text-[#E0E4DC] flex items-center justify-center shrink-0 active:scale-95 transition-transform"
+                >
+                  <ChevronRight
+                    size={19}
+                    className={`transition-transform duration-200 ${forecastOpen ? 'rotate-90' : ''}`}
+                  />
+                </button>
+              </div>
+
+              {/* Row 2: Open Spray Pill + Humidity & Wind Telemetry (exact Stitch layout) */}
+              {weatherData && (
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  {sprayIsGood !== undefined && (
+                    <span
+                      role="status"
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ${
+                        sprayIsGood
+                          ? 'bg-[#FEB64D] text-[#3B2500] dark:bg-[#8ED799]/15 dark:text-[#8ED799] dark:border dark:border-[#8ED799]/40'
+                          : 'bg-white/18 text-[#FFE2B0] dark:bg-[#FEB64D]/15 dark:text-[#FEB64D] dark:border dark:border-[#FEB64D]/40'
+                      }`}
+                    >
+                      <Check size={13} strokeWidth={2.3} aria-hidden="true" />
+                      {sprayIsGood ? 'Good to Spray' : 'Wait to Spray'}
+                    </span>
+                  )}
+
+                  <div className="flex items-center gap-3.5 text-xs font-tabular text-[#D6F2DA] dark:text-[#BFC9BD]">
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      <Droplets size={13} strokeWidth={1.8} aria-hidden="true" />
+                      {weatherData.humidity ?? 0}%
+                    </span>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      <Wind size={13} strokeWidth={1.8} aria-hidden="true" />
+                      {weatherData.windSpeed ?? 0} km/h
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Row 3: Thin divider + 5-slot mini 24h strip with crisp line icons */}
+              {weatherData && (
+                <div className="grid grid-cols-5 gap-1 pt-3 border-t border-white/18 dark:border-[#404940]/80">
+                  <div className="flex flex-col items-center gap-1 py-1.5 rounded-lg bg-white/15 dark:bg-[#16341E]/55 dark:border dark:border-[#8ED799]/25">
+                    <span className="text-[12px] font-medium text-white dark:text-[#8ED799]">Now</span>
+                    <WeatherLineIcon
+                      iconCode={weatherData.icon}
+                      condition={weatherData.condition}
+                      size={16}
+                      className="text-[#FEB64D]"
+                    />
+                    <span className="text-[12px] font-tabular font-medium text-white dark:text-[#E0E4DC]">
+                      {weatherData.temp}°
+                    </span>
+                  </div>
+                  {miniHourly.map((slot, i) => {
+                    const isDay = !(slot.icon || '').endsWith('n');
+                    return (
+                      <div key={`${slot.time}-${i}`} className="flex flex-col items-center gap-1 py-1.5">
+                        <span className="text-[12px] font-normal text-[#D6F2DA] dark:text-[#BFC9BD] whitespace-nowrap">
+                          {slot.time}
+                        </span>
+                        <WeatherLineIcon
+                          iconCode={slot.icon}
+                          condition={slot.condition}
+                          size={16}
+                          className={
+                            isDay
+                              ? 'text-[#FEB64D]'
+                              : 'text-[#D6F2DA] dark:text-[#BFC9BD]'
+                          }
+                        />
+                        <span className="text-[12px] font-tabular font-medium text-white dark:text-[#E0E4DC]">
+                          {slot.temp}°
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Expandable 5-Day Forecast Drawer */}
+              <AnimatePresence>
+                {forecastOpen && forecastDays.length > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="pt-2.5 border-t border-white/18 dark:border-[#404940]/80 space-y-2">
+                      {forecastDays.map((day, idx) => (
+                        <div key={`${day.day}-${idx}`} className="flex items-center justify-between text-xs">
+                          <span className="text-[#D6F2DA] dark:text-[#BFC9BD] flex items-center gap-2">
+                            <WeatherLineIcon iconCode={day.icon} condition={day.condition} size={14} className="text-[#FEB64D]" />
+                            {day.day} • {day.condition}
+                          </span>
+                          <span className="font-tabular font-medium text-white dark:text-[#E0E4DC]">
+                            {day.tempMin}° / {day.tempMax}°C
+                          </span>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => navigate('/weather')}
+                        className="w-full pt-1.5 text-xs font-semibold text-[#FEB64D] dark:text-[#8ED799] flex items-center justify-center gap-1 hover:underline"
+                      >
+                        Open full forecast <ChevronRight size={13} />
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+          </article>
+        </motion.section>
+
+        {/* Field Actions (2x2 Bento Grid) — exact Stitch match */}
+        <section aria-label="Primary Quick Actions" className="flex flex-col gap-2.5">
+          <h2 className="font-display text-[17px] text-[#181D18] dark:text-[#E0E4DC]">Field Actions</h2>
+          <StaggerReveal delay={0.14} className="grid grid-cols-2 gap-3 items-stretch">
+            {[
+              {
+                path: '/disease',
+                label: 'Diagnose Disease',
+                sub: 'AI leaf scan',
+                icon: ScanLine,
+                featured: true,
+                iconBg: 'bg-[#005223] text-white dark:bg-[#8ED799] dark:text-[#003916]',
+              },
+              {
+                path: '/market',
+                label: 'Live Mandi',
+                sub: '₹/qtl & ₹/kg rates',
+                icon: TrendingUp,
+                featured: false,
+                iconBg: 'bg-[#F8EAD2] text-[#835400] dark:bg-[#3A280A] dark:text-[#FEB64D] dark:border dark:border-[#FEB64D]/30',
+              },
+              {
+                path: '/schemes',
+                label: 'Govt Schemes',
+                sub: 'Subsidies & KCC',
+                icon: Landmark,
+                featured: false,
+                iconBg: 'bg-[#F1F5ED] text-[#005223] dark:bg-[#232823] dark:text-[#8ED799]',
+              },
+              {
+                path: '/shop',
+                label: 'Agri Shop',
+                sub: 'Seeds & inputs',
+                icon: ShoppingBag,
+                featured: false,
+                iconBg: 'bg-[#F1F5ED] text-[#835400] dark:bg-[#232823] dark:text-[#FEB64D]',
+              },
+            ].map((tile) => {
+              const Icon = tile.icon;
+              return (
+                <StaggerTile key={tile.path}>
+                  <Tilt3DCard
+                    maxTilt={7}
+                    onClick={() => navigate(tile.path)}
+                    className={`h-full min-h-[112px] rounded-xl p-3.5 flex flex-col justify-between gap-3.5 border ${
+                      tile.featured
+                        ? 'bg-[#DCEEDC] border-[#005223]/20 dark:bg-[#16341E]/75 dark:border-[#8ED799]/35 shadow-[0_8px_22px_-10px_rgba(0,82,35,0.2)] dark:shadow-none'
+                        : 'bg-white border-[#BFC9BD]/80 dark:bg-[#191D18] dark:border-[#404940] shadow-[0_8px_22px_-10px_rgba(0,82,35,0.1)] dark:shadow-none'
+                    }`}
+                  >
+                    <span className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${tile.iconBg}`}>
+                      <Icon size={20} strokeWidth={2} aria-hidden="true" />
+                    </span>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[15px] font-medium leading-snug text-[#181D18] dark:text-[#E0E4DC]">
+                        {tile.label}
+                      </span>
+                      <span
+                        className={`text-[12px] ${
+                          tile.featured
+                            ? 'text-[#005223] dark:text-[#8ED799]'
+                            : 'text-[#404940] dark:text-[#BFC9BD]'
+                        }`}
+                      >
+                        {tile.sub}
+                      </span>
+                    </div>
+                  </Tilt3DCard>
+                </StaggerTile>
+              );
+            })}
+          </StaggerReveal>
+        </section>
+
+        {/* 4. More Services (Horizontal Scrollable Dock) */}
+        <section aria-label="More Services" className="flex flex-col gap-2.5">
+          <h2 className="font-display text-[17px] text-[#181D18] dark:text-[#E0E4DC]">More Services</h2>
+          <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
             {[
               { path: '/inventory', label: 'Inventory', icon: Package, tint: 'text-[#005223] dark:text-[#8ED799]' },
-              { path: '/machinery', label: 'Machinery', icon: Tractor, tint: 'text-[#835400] dark:text-[#FEB64D]' },
-              { path: '/labor', label: 'Labor', icon: HardHat, tint: 'text-[#0F766E] dark:text-teal-300' },
-              { path: '/d2c', label: 'D2C Store', icon: Store, tint: 'text-[#005223] dark:text-[#8ED799]' },
-              { path: '/soil-health', label: 'Soil Health', icon: TestTube2, tint: 'text-[#835400] dark:text-[#FEB64D]' },
+              { path: '/machinery', label: 'Machinery', icon: Wrench, tint: 'text-[#835400] dark:text-[#FEB64D]' },
+              { path: '/labor', label: 'Labor', icon: HardHat, tint: 'text-[#005223] dark:text-[#8ED799]' },
+              { path: '/d2c', label: 'D2C Store', icon: Store, tint: 'text-[#835400] dark:text-[#FEB64D]' },
+              { path: '/soil-health', label: 'Soil Health', icon: Sprout, tint: 'text-[#005223] dark:text-[#8ED799]' },
             ].map((srv) => {
               const Icon = srv.icon;
               return (
-                <motion.button
+                <button
                   key={srv.path}
                   type="button"
-                  whileHover={{ y: -5, scale: 1.05 }}
-                  whileTap={{ scale: 0.92 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 20 }}
                   onClick={() => navigate(srv.path)}
-                  className="flex flex-col items-center min-w-[74px] shrink-0"
+                  className="shrink-0 min-w-[82px] min-h-[76px] px-2.5 py-2.5 rounded-xl bg-white dark:bg-[#191D18] border border-[#BFC9BD]/80 dark:border-[#404940] flex flex-col items-center justify-center gap-1.5 transition-transform active:scale-95"
                 >
-                  <div className={`w-14 h-14 ks-depth-card rounded-2xl flex items-center justify-center ${srv.tint} mb-2`}>
-                    <Icon size={22} />
-                  </div>
-                  <span className="text-[11px] font-semibold text-[#181D18] dark:text-[#E0E4DC] text-center leading-tight whitespace-nowrap">
+                  <Icon size={20} strokeWidth={1.8} className={srv.tint} aria-hidden="true" />
+                  <span className="text-[12px] font-medium text-[#181D18] dark:text-[#E0E4DC] whitespace-nowrap">
                     {srv.label}
                   </span>
-                </motion.button>
+                </button>
               );
             })}
           </div>
-        </motion.section>
+        </section>
 
-        {/* Upcoming Tasks */}
-        <motion.section
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, delay: 0.42 }}
-          className="pb-10"
-        >
-          <div className="flex justify-between items-center mb-3.5">
-            <div className="flex items-center gap-2.5">
-              <div className="w-1.5 h-5 bg-gradient-to-b from-[#005223] to-[#C4841D] rounded-full" />
-              <h3 className="font-display text-base text-[#181D18] dark:text-[#E0E4DC]">{t("upcoming_tasks")}</h3>
-            </div>
-            <button type="button" onClick={() => navigate('/tasks')} className="text-xs font-bold text-[#005223] dark:text-[#8ED799] hover:underline">
+        {/* 5. Upcoming Field Tasks */}
+        <section aria-label="Upcoming Field Tasks" className="flex flex-col gap-2.5 pb-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-[17px] text-[#181D18] dark:text-[#E0E4DC]">
+              {t('upcoming_tasks', 'Upcoming Tasks')}
+            </h2>
+            <button
+              type="button"
+              onClick={() => navigate('/tasks')}
+              className="text-xs font-semibold text-[#005223] dark:text-[#8ED799] hover:underline py-1"
+            >
               View All
             </button>
           </div>
 
-          <div className="space-y-3">
-            {upcomingTasks.length > 0 ? (
-              upcomingTasks.map((task, index) => (
-                <motion.div
-                  initial={{ opacity: 0, x: -12 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  whileHover={{ x: 4 }}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ delay: 0.48 + index * 0.08 }}
-                  key={task.id}
-                  className="ks-depth-card p-4 rounded-2xl flex justify-between items-center cursor-pointer"
-                  onClick={() => navigate('/tasks')}
-                >
-                  <span className="text-sm font-semibold text-[#181D18] dark:text-[#E0E4DC] truncate pr-3">{task.title}</span>
-                  <span className="text-xs font-tabular text-[#835400] dark:text-[#FEB64D] font-bold bg-[#FEB64D]/22 px-3 py-1 rounded-full whitespace-nowrap">
-                    {task.date}
-                  </span>
-                </motion.div>
-              ))
-            ) : (
-              <motion.div
-                whileHover={{ scale: 1.01 }}
-                whileTap={{ scale: 0.98 }}
-                className="bg-[#FFFFFF]/70 dark:bg-[#1C211C]/70 border-2 border-[#BFC9BD] dark:border-[#404940] border-dashed rounded-2xl p-7 text-center cursor-pointer hover:border-[#005223]/50 transition-colors"
-                onClick={() => navigate('/tasks')}
+          <div className="flex flex-col gap-2.5">
+            {upcomingTasks.map((task) => (
+              <div
+                key={task.id}
+                className="min-h-[58px] rounded-xl px-3.5 py-2.5 bg-white dark:bg-[#191D18] border border-[#BFC9BD]/80 dark:border-[#404940] shadow-[0_6px_18px_-10px_rgba(0,82,35,0.1)] dark:shadow-none flex items-center justify-between gap-3"
               >
-                <Plus size={26} className="text-[#005223] dark:text-[#8ED799] mx-auto mb-2" />
-                <p className="text-sm text-[#404940] dark:text-[#BFC9BD] font-semibold">Add a task to your field</p>
-              </motion.div>
-            )}
-          </div>
-        </motion.section>
-      </div>
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    aria-label={`Mark "${task.title}" complete`}
+                    onClick={() => toggleTaskDone(task.id)}
+                    className="w-5 h-5 rounded-md border border-[#7F8B7E] dark:border-[#5D665C] bg-transparent dark:bg-[#141814] hover:border-[#005223] dark:hover:border-[#8ED799] flex items-center justify-center shrink-0 transition-colors"
+                  >
+                    {task.completed && <Check size={13} className="text-[#005223] dark:text-[#8ED799]" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/tasks')}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <span className="text-[14px] font-medium text-[#181D18] dark:text-[#E0E4DC] block truncate">
+                      {task.title}
+                    </span>
+                    {task.date && (
+                      <span className="text-[12px] font-tabular text-[#835400] dark:text-[#FEB64D] block">
+                        Due {task.date}
+                      </span>
+                    )}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Open task details"
+                  onClick={() => navigate('/tasks')}
+                  className="text-[#404940] dark:text-[#BFC9BD] p-1 shrink-0"
+                >
+                  <ChevronRight size={17} />
+                </button>
+              </div>
+            ))}
 
+            {/* Dashed Quick-Add Reference Card */}
+            <button
+              type="button"
+              onClick={() => navigate('/tasks')}
+              className="w-full min-h-[54px] rounded-xl px-4 py-3 bg-[#F1F5ED]/75 dark:bg-[#141814]/70 border border-dashed border-[#7F8B7E] dark:border-[#4B554A] flex items-center justify-center gap-2 text-[14px] font-medium text-[#181D18] dark:text-[#E0E4DC] hover:border-[#005223] dark:hover:border-[#8ED799] transition-colors active:scale-[0.99]"
+            >
+              <Plus size={18} className="text-[#005223] dark:text-[#8ED799]" />
+              <span>Add a task to your field</span>
+            </button>
+          </div>
+        </section>
+      </main>
+
+      {/* Smart Field Alert Pop-up */}
       <AnimatePresence>
         {showAlertPopUp && crops.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: -20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95, y: -10 }}
-            transition={{ type: "spring", stiffness: 300, damping: 25 }}
-            className="fixed top-20 left-4 right-4 z-50 shadow-2xl"
+            transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+            className="fixed top-20 left-4 right-4 z-50"
           >
-            <div className="bg-orange-50 dark:bg-orange-900/40 border border-orange-200 dark:border-orange-500/30 rounded-2xl p-5 flex items-start space-x-4 shadow-xl relative backdrop-blur-md">
+            <div className="bg-amber-50 dark:bg-[#232016] border border-[#C4841D]/40 rounded-2xl p-4 flex items-start gap-3 shadow-2xl relative backdrop-blur-md">
               <button
                 type="button"
                 aria-label="Dismiss smart alert"
                 onClick={dismissAlert}
-                className="absolute top-3 right-3 text-orange-400 hover:text-orange-600 dark:text-orange-300 dark:hover:text-orange-100 transition-colors bg-orange-100/50 dark:bg-orange-900/50 rounded-full p-1"
+                className="absolute top-2.5 right-2.5 text-[#835400] dark:text-[#FEB64D] bg-[#FEB64D]/20 rounded-full p-1"
               >
-                <X size={16} />
+                <X size={14} />
               </button>
-              <div className="text-orange-500 dark:text-orange-400 mt-0.5 shadow-orange-500/20">
-                <AlertTriangle size={24} />
-              </div>
+              <Sprout size={22} className="text-[#C4841D] dark:text-[#FEB64D] mt-0.5 shrink-0" />
               <div className="flex-1 pr-6">
-                <h4 className="text-base font-bold text-orange-800 dark:text-orange-300">{t("smart_alerts")}</h4>
-                <p className="text-sm text-orange-700 dark:text-orange-200 mt-1 leading-relaxed">
-                  Consider checking field moisture levels for <span className="font-bold">{crops[0]?.name || 'your crops'}</span> soon based on upcoming weather forecast.
+                <h4 className="text-sm font-bold text-[#714800] dark:text-[#FEB64D]">
+                  {t('smart_alerts', 'Field Advisory')}
+                </h4>
+                <p className="text-xs text-[#4F3500] dark:text-[#E8D5B0] mt-1 leading-relaxed">
+                  Check field moisture levels for{' '}
+                  <span className="font-bold">{crops[0]?.name || 'your crops'}</span> based on the latest forecast.
                 </p>
-                <div className="mt-3">
-                  <button onClick={dismissAlert} className="text-xs font-bold text-white bg-orange-500 hover:bg-orange-600 px-4 py-2 rounded-full shadow-sm active:scale-95 transition-all">
-                    Got it
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={dismissAlert}
+                  className="mt-2.5 text-xs font-bold text-white bg-[#C4841D] hover:bg-[#A46809] px-4 py-1.5 rounded-full"
+                >
+                  Got it
+                </button>
               </div>
             </div>
           </motion.div>

@@ -19,11 +19,19 @@ export const fetchVisionDiagnosis = async (imageBase64: string, language: string
   return res.json();
 };
 
-export const fetchWeather = async (lat?: number, lon?: number) => {
+export const fetchWeather = async (queryOpts?: {
+  lat?: number;
+  lon?: number;
+  city?: string;
+  state?: string;
+}) => {
   const params = new URLSearchParams();
-  if (lat !== undefined && lon !== undefined) {
-    params.set("lat", String(lat));
-    params.set("lon", String(lon));
+  if (queryOpts?.lat !== undefined && queryOpts?.lon !== undefined) {
+    params.set("lat", String(queryOpts.lat));
+    params.set("lon", String(queryOpts.lon));
+  } else if (queryOpts?.city) {
+    params.set("city", queryOpts.city);
+    if (queryOpts.state) params.set("state", queryOpts.state);
   }
   const query = params.toString();
   const res = await fetch(query ? `/api/weather?${query}` : "/api/weather");
@@ -44,12 +52,46 @@ export const fetchSprayRecommendation = async (forecastData: any) => {
   return res.json();
 };
 
-export const fetchMarketPrices = async (state?: string, refresh = false) => {
+export const fetchMarketPrices = async (
+  state?: string,
+  refresh = false,
+  commodity?: string
+) => {
   const params = new URLSearchParams();
   if (state) params.set("state", state);
   if (refresh) params.set("refresh", "true");
+  if (commodity) params.set("commodity", commodity);
   const query = params.toString();
   const res = await fetch(query ? `/api/market?${query}` : "/api/market");
   if (!res.ok) throw new Error("Failed to fetch market prices");
   return res.json();
+};
+
+export interface CheckoutRequestItem {
+  productId: string;
+  quantity: number;
+}
+
+export const checkoutAgriShop = async (
+  sessionUid: string,
+  payload: {
+    items: CheckoutRequestItem[];
+    deliveryAddress: string;
+    buyerPhone: string;
+    buyerName?: string;
+  }
+) => {
+  const res = await fetch("/api/shop/checkout", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-session-uid": sessionUid,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || "Failed to place order. Please try again.");
+  }
+  return data;
 };

@@ -2,7 +2,6 @@ import { Router } from "express";
 import { aiLimiter } from "../middleware/rateLimiter";
 import { createErrorResponse } from "../utils/errors";
 import { isGeminiEnabled, initGemini } from "../services/ai";
-import { getFallbackChatResponse, getFallbackVisionResponse } from "../services/fallbacks";
 
 const router = Router();
 
@@ -53,26 +52,32 @@ router.post("/chat", aiLimiter, async (req, res) => {
     }
 
     let aiText = "";
-    if (isGeminiEnabled()) {
-      try {
-        const ai = initGemini();
-        const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
-          contents: prompt,
-          config: {
-            systemInstruction: systemPrompt,
-          }
-        });
-        aiText = response.text || "";
-      } catch (geminiError: any) {
-        console.error("Gemini Chat Error, using agricultural offline templates:", geminiError);
-        aiText = getFallbackChatResponse(prompt, language, role);
-      }
-    } else {
-      aiText = getFallbackChatResponse(prompt, language, role);
+    if (!isGeminiEnabled()) {
+      res.status(503).json(
+        createErrorResponse("Live AI service is not configured (missing GEMINI_API_KEY).", "SERVICE_UNAVAILABLE")
+      );
+      return;
     }
-    
-    res.json({ response: aiText });
+
+    try {
+      const ai = initGemini();
+      const response = await ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: prompt,
+        config: {
+          systemInstruction: systemPrompt,
+        },
+      });
+      aiText = response.text || "";
+    } catch (geminiError: any) {
+      console.error("Gemini Chat Error:", geminiError);
+      res.status(502).json(
+        createErrorResponse("Live AI service is temporarily unavailable. Please try again.", "BAD_GATEWAY")
+      );
+      return;
+    }
+
+    res.json({ response: aiText, isLive: true });
 
   } catch (error: any) {
     console.error("Chat API Error:", error.message || error);
@@ -131,33 +136,39 @@ Respond in JSON format: { "crop": "name", "disease": "freshness status", "severi
     }
 
     let parsed = {};
-    if (isGeminiEnabled()) {
-      try {
-        const ai = initGemini();
-        const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
-          contents: [
-            {
-              inlineData: {
-                data: base64Data,
-                mimeType: mimeType
-              }
-            },
-            systemPrompt
-          ],
-          config: {
-            responseMimeType: "application/json",
-          }
-        });
-        parsed = JSON.parse(response.text || '{}');
-      } catch (geminiError: any) {
-        console.error("Gemini Vision Error, using local fallback:", geminiError);
-        parsed = getFallbackVisionResponse(language, role);
-      }
-    } else {
-      parsed = getFallbackVisionResponse(language, role);
+    if (!isGeminiEnabled()) {
+      res.status(503).json(
+        createErrorResponse("Live Vision AI is not configured (missing GEMINI_API_KEY).", "SERVICE_UNAVAILABLE")
+      );
+      return;
     }
-    
+
+    try {
+      const ai = initGemini();
+      const response = await ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: [
+          {
+            inlineData: {
+              data: base64Data,
+              mimeType: mimeType,
+            },
+          },
+          systemPrompt,
+        ],
+        config: {
+          responseMimeType: "application/json",
+        },
+      });
+      parsed = JSON.parse(response.text || "{}");
+    } catch (geminiError: any) {
+      console.error("Gemini Vision Error:", geminiError);
+      res.status(502).json(
+        createErrorResponse("Live Vision AI could not analyze this image right now. Please try again.", "BAD_GATEWAY")
+      );
+      return;
+    }
+
     res.json(parsed);
 
   } catch (error: any) {

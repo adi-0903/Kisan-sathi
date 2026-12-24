@@ -9,6 +9,8 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { getLogoPngBase64 } from '../lib/pdfLogo';
 import { AmbientParticles, Tilt3DCard } from '../components/Motion3D';
+import { compressImageFile, isValidImageSrc } from '../lib/imageUtils';
+import { ImagePlus, Trash2 } from 'lucide-react';
 
 export function ConsumerHomeScreen() {
   const { user } = useAuth();
@@ -40,12 +42,30 @@ export function ConsumerHomeScreen() {
   const [agriInputsSubTab, setAgriInputsSubTab] = useState<'listings' | 'orders'>('listings');
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingInput, setEditingInput] = useState<any>(null);
+  const [isSupplierEnabled, setIsSupplierEnabled] = useState<boolean>(() => {
+    try {
+      return Boolean((user as any)?.isAgriSupplier || localStorage.getItem(`ks_supplier_mode_${user?.uid}`) === 'true');
+    } catch {
+      return false;
+    }
+  });
+  const [supplierShopName, setSupplierShopName] = useState<string>(() => {
+    try {
+      return (user as any)?.shopName || localStorage.getItem(`ks_supplier_shop_${user?.uid}`) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [newInput, setNewInput] = useState<any>({
     name: '',
     category: 'Seeds',
     price: 0,
     unit: 'kg',
     quantity: 0,
+    description: '',
+    image: '',
     status: 'Listed'
   });
 
@@ -283,26 +303,73 @@ export function ConsumerHomeScreen() {
   };
 
   // Agri Input Handlers
+  const handleEnableSupplierMode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const trimmedShop = supplierShopName.trim();
+    if (trimmedShop.length < 2) {
+      showNotification('Please enter your shop or business name.', true);
+      return;
+    }
+    try {
+      localStorage.setItem(`ks_supplier_mode_${user.uid}`, 'true');
+      localStorage.setItem(`ks_supplier_shop_${user.uid}`, trimmedShop);
+    } catch {}
+    setIsSupplierEnabled(true);
+    try {
+      await dbClient.update('users', user.uid, {
+        isAgriSupplier: true,
+        shopName: trimmedShop,
+      });
+    } catch {}
+    showNotification('Supplier mode activated!');
+  };
+
+  const handleInputImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImageError(null);
+    setImageUploading(true);
+    try {
+      const dataUrl = await compressImageFile(file, 640, 0.78);
+      setNewInput((prev: any) => ({ ...prev, image: dataUrl }));
+    } catch (err: any) {
+      setImageError(err?.message || 'Could not process image.');
+    } finally {
+      setImageUploading(false);
+      e.target.value = '';
+    }
+  };
+
   const handleSaveAgriInput = async () => {
     if (!newInput.name || !newInput.price || newInput.quantity === undefined || !user) return;
-    
+    const cleanImage = isValidImageSrc(newInput.image) ? newInput.image.trim() : null;
+    const cleanDesc = (newInput.description || '').trim().slice(0, 280) || null;
+    const sellerLabel = (supplierShopName || user.name || 'Verified Supplier').trim();
+
     try {
       if (editingInput) {
         await dbClient.update('products', editingInput.id, {
-          name: newInput.name,
+          name: newInput.name.trim(),
           category: newInput.category || 'Seeds',
           price: Number(newInput.price),
           unit: newInput.unit || 'kg',
           quantity: Number(newInput.quantity),
+          description: cleanDesc,
+          image: cleanImage,
+          farmerName: sellerLabel,
         });
       } else {
         await dbClient.add('products', {
           supplierId: user.uid,
-          name: newInput.name,
+          name: newInput.name.trim(),
           category: newInput.category || 'Seeds',
           price: Number(newInput.price),
           unit: newInput.unit || 'kg',
           quantity: Number(newInput.quantity),
+          description: cleanDesc,
+          image: cleanImage,
+          farmerName: sellerLabel,
           isAgriInput: true,
           status: 'Listed',
           createdAt: new Date().toISOString()
@@ -311,12 +378,15 @@ export function ConsumerHomeScreen() {
 
       setShowAddModal(false);
       setEditingInput(null);
+      setImageError(null);
       setNewInput({
         name: '',
         category: 'Seeds',
         price: 0,
         unit: 'kg',
         quantity: 0,
+        description: '',
+        image: '',
         status: 'Listed'
       });
       showNotification('Agri input saved successfully');
@@ -762,6 +832,46 @@ export function ConsumerHomeScreen() {
 
         {activeTab === 'agri_inputs' && (
           <div className="space-y-4">
+            {!isSupplierEnabled && agriInputs.length === 0 ? (
+              <form
+                onSubmit={handleEnableSupplierMode}
+                className="bg-[#FFFFFF] dark:bg-[#191D18] rounded-2xl p-5 border border-[#BFC9BD]/80 dark:border-[#404940] space-y-4"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-[#DCEEDC] dark:bg-[#16341E] text-[#005223] dark:text-[#8ED799] flex items-center justify-center shrink-0">
+                    <Store size={22} />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-lg text-[#181D18] dark:text-[#E0E4DC]">
+                      Become an Agri-Input Supplier
+                    </h3>
+                    <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-0.5 leading-relaxed">
+                      Sell seeds, fertilizers, pesticides, or cattle feed directly to local farmers in the KisanSaathi Agri Shop.
+                    </p>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">
+                    Shop / Business Name *
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    value={supplierShopName}
+                    onChange={(e) => setSupplierShopName(e.target.value)}
+                    placeholder="e.g. Punjab Kisan Agro Store"
+                    className="w-full min-h-[46px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-4 text-sm text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:border-[#005223]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full min-h-[48px] bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:text-[#003916] text-white font-semibold rounded-full text-sm transition-colors"
+                >
+                  Enable Supplier Mode
+                </button>
+              </form>
+            ) : (
+            <>
             <div className="grid grid-cols-2 gap-1.5 bg-[#ECEFE7] dark:bg-[#272B26] p-1 rounded-2xl">
               <button
                 type="button"
@@ -793,12 +903,15 @@ export function ConsumerHomeScreen() {
               type="button"
               onClick={() => {
                 setEditingInput(null);
+                setImageError(null);
                 setNewInput({
                   name: '',
                   category: 'Seeds',
                   price: 0,
                   unit: 'kg',
                   quantity: 0,
+                  description: '',
+                  image: '',
                   status: 'Listed'
                 });
                 setShowAddModal(true);
@@ -837,6 +950,9 @@ export function ConsumerHomeScreen() {
                   <div className="p-3 flex-1 flex flex-col justify-between min-w-0">
                     <div>
                       <h3 className="font-display text-base text-[#181D18] dark:text-[#E0E4DC] leading-tight truncate">{p.name}</h3>
+                      {p.description && (
+                        <p className="text-[11px] text-[#404940] dark:text-[#BFC9BD] mt-0.5 line-clamp-1">{p.description}</p>
+                      )}
                       <p className="text-xs font-tabular text-[#404940] dark:text-[#BFC9BD] mt-0.5">{p.category} • {p.quantity} {p.unit} left</p>
                     </div>
                     <div className="flex items-center justify-between gap-2 mt-2 flex-wrap">
@@ -849,7 +965,17 @@ export function ConsumerHomeScreen() {
                         </button>
                         <button type="button" onClick={() => {
                           setEditingInput(p);
-                          setNewInput({ name: p.name, category: p.category, price: p.price, unit: p.unit, quantity: p.quantity, status: p.status });
+                          setImageError(null);
+                          setNewInput({
+                            name: p.name,
+                            category: p.category,
+                            price: p.price,
+                            unit: p.unit,
+                            quantity: p.quantity,
+                            description: p.description || '',
+                            image: p.image || '',
+                            status: p.status
+                          });
                           setShowAddModal(true);
                         }} className="px-2.5 py-1 bg-[#ECEFE7] dark:bg-[#272B26] text-[#181D18] dark:text-[#E0E4DC] text-[10px] font-bold rounded-lg">
                           Edit
@@ -934,6 +1060,8 @@ export function ConsumerHomeScreen() {
                   ))
                 )}
               </div>
+            )}
+            </>
             )}
           </div>
         )}
@@ -1147,10 +1275,54 @@ export function ConsumerHomeScreen() {
                   </div>
                 </div>
 
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Product Image</label>
+                  {isValidImageSrc(newInput.image) && (
+                    <div className="relative mb-2 rounded-xl overflow-hidden border border-[#BFC9BD] dark:border-[#404940] h-36 bg-[#F1F5ED] dark:bg-[#101410]">
+                      <img src={newInput.image} alt="Product preview" className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        aria-label="Remove product image"
+                        onClick={() => setNewInput({ ...newInput, image: '' })}
+                        className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/65 text-white flex items-center justify-center"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <label className="flex-1 min-h-[44px] rounded-xl border border-dashed border-[#005223]/50 dark:border-[#8ED799]/50 bg-[#DCEEDC]/40 dark:bg-[#16341E]/50 text-[#005223] dark:text-[#8ED799] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+                      <ImagePlus size={15} />
+                      <span>{imageUploading ? 'Processing...' : 'Upload Photo'}</span>
+                      <input type="file" accept="image/*" onChange={handleInputImageUpload} className="sr-only" disabled={imageUploading} />
+                    </label>
+                  </div>
+                  <input
+                    type="url"
+                    value={newInput.image?.startsWith('data:') ? '' : (newInput.image || '')}
+                    onChange={(e) => setNewInput({ ...newInput, image: e.target.value })}
+                    placeholder="Or paste image URL (https://...)"
+                    className="mt-2 w-full min-h-[42px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] rounded-xl px-3.5 text-xs outline-none focus:border-[#005223]"
+                  />
+                  {imageError && <p className="text-[11px] text-[#BA1A1A] dark:text-red-400 mt-1">{imageError}</p>}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Description</label>
+                  <textarea
+                    rows={2}
+                    maxLength={280}
+                    value={newInput.description || ''}
+                    onChange={(e) => setNewInput({ ...newInput, description: e.target.value })}
+                    placeholder="e.g. Certified high-yield Rabi seed, suitable for irrigated fields."
+                    className="w-full bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#005223] resize-none"
+                  />
+                </div>
+
                 <div className="pt-2">
                   <button
                     type="submit"
-                    disabled={!newInput.name || newInput.price === undefined || newInput.price === 0 || newInput.quantity === undefined || newInput.quantity === 0}
+                    disabled={imageUploading || !newInput.name || newInput.price === undefined || newInput.price === 0 || newInput.quantity === undefined || newInput.quantity === 0}
                     className="w-full min-h-[48px] bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:text-[#003916] text-white font-bold rounded-xl shadow-sm transition-all disabled:opacity-50"
                   >
                     {editingInput ? 'Update Agri Input' : 'List Agri Input'}

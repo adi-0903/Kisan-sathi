@@ -318,3 +318,13 @@ html.dark body {
   background-color: #101410;
   color: #E0E4DC;
 }
+
+/* Stitch Home Weather Hero Canopy Glow (Dark Mode) */
+.dark .ks-stitch-weather-card {
+  background: radial-gradient(
+    120% 90% at 85% 0%,
+    rgba(142, 215, 153, 0.16) 0%,
+    rgba(0, 82, 35, 0.09) 46%,
+    rgba(25, 29, 24, 0.94) 100%
+  );
+}

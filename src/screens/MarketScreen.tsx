@@ -2,18 +2,26 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { fetchMarketPrices } from '../lib/api';
+import { classifyCommodity, type MarketCategory, type MarketUnit } from '../lib/marketCategory';
 import { useSyncState } from '../lib/store';
 import { useAuth } from '../lib/AuthContext';
 import { ScreenHeader } from '../components/ScreenHeader';
-import { TrendingUp, TrendingDown, Minus, MapPin, RefreshCw, Search, Calendar } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, MapPin, RefreshCw, Search, Calendar, Wheat, Carrot, Apple, Globe } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { Tilt3DCard, AnimatedCounter, PulseRadarDot } from '../components/Motion3D';
 
+type FilterTab = 'all' | MarketCategory;
+
 interface MarketItem {
   crop: string;
+  category?: MarketCategory;
+  unit?: MarketUnit;
   today: number;
   minPrice?: number;
   maxPrice?: number;
+  pricePerUnit?: number;
+  minPricePerUnit?: number;
+  maxPricePerUnit?: number;
   yesterday?: number | null;
   change?: number | null;
   mandi: string;
@@ -22,7 +30,6 @@ interface MarketItem {
   variety?: string;
   grade?: string;
   arrivalDate?: string;
-  isSample?: boolean;
 }
 
 interface FinanceEntry {
@@ -35,6 +42,7 @@ interface FinanceEntry {
 
 const STATES = [
   'Punjab',
+  'All India',
   'Haryana',
   'Uttar Pradesh',
   'Madhya Pradesh',
@@ -49,6 +57,56 @@ const STATES = [
   'West Bengal',
 ];
 
+const SECTION_META: Record<
+  MarketCategory,
+  { label: string; unitLabel: string; shortUnit: string; icon: typeof Wheat; emptyText: string }
+> = {
+  crops: {
+    label: 'Crops & Grains',
+    unitLabel: '₹ / Quintal',
+    shortUnit: '/qtl',
+    icon: Wheat,
+    emptyText: 'No grain or cash crop lots were reported in this state today.',
+  },
+  vegetables: {
+    label: 'Vegetables',
+    unitLabel: '₹ / kg',
+    shortUnit: '/kg',
+    icon: Carrot,
+    emptyText: 'No vegetable rates reported for this filter.',
+  },
+  fruits: {
+    label: 'Fruits',
+    unitLabel: '₹ / kg',
+    shortUnit: '/kg',
+    icon: Apple,
+    emptyText: 'No fruit rates reported for this filter.',
+  },
+};
+
+function formatPriceNumber(val: number, unit: 'qtl' | 'kg') {
+  if (unit === 'kg') {
+    const isInt = Math.abs(val - Math.round(val)) < 0.005;
+    return val.toLocaleString('en-IN', {
+      minimumFractionDigits: isInt ? 0 : 2,
+      maximumFractionDigits: isInt ? 0 : 2,
+    });
+  }
+  return Math.round(val).toLocaleString('en-IN');
+}
+
+function getCategory(item: MarketItem): MarketCategory {
+  if (item.category === 'crops' || item.category === 'vegetables' || item.category === 'fruits') {
+    return item.category;
+  }
+  return classifyCommodity(item.crop).category;
+}
+
+function getUnit(item: MarketItem): MarketUnit {
+  if (item.unit === 'kg' || item.unit === 'qtl') return item.unit;
+  return classifyCommodity(item.crop).unit;
+}
+
 export function MarketScreen() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -56,6 +114,7 @@ export function MarketScreen() {
   const defaultState = STATES.includes(user?.state || '') ? (user?.state as string) : 'Punjab';
 
   const [selectedState, setSelectedState] = useState(defaultState);
+  const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [prices, setPrices] = useState<MarketItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -96,27 +155,151 @@ export function MarketScreen() {
         item.crop?.toLowerCase().includes(q) ||
         item.mandi?.toLowerCase().includes(q) ||
         item.district?.toLowerCase().includes(q) ||
+        item.state?.toLowerCase().includes(q) ||
         item.variety?.toLowerCase().includes(q)
     );
   }, [prices, searchQuery]);
 
+  const grouped = useMemo(() => {
+    const buckets: Record<MarketCategory, MarketItem[]> = {
+      crops: [],
+      vegetables: [],
+      fruits: [],
+    };
+    for (const item of filteredPrices) {
+      buckets[getCategory(item)].push(item);
+    }
+    return buckets;
+  }, [filteredPrices]);
+
   const expenseData = useMemo(() => {
-    const grouped: Record<string, number> = {};
+    const g: Record<string, number> = {};
     (finances || []).forEach((entry) => {
       if (entry?.type !== 'expense') return;
       const amt = Number(entry.amount) || 0;
       if (amt <= 0) return;
       const label = (entry.category || 'Other').trim().slice(0, 14);
-      grouped[label] = (grouped[label] || 0) + amt;
+      g[label] = (g[label] || 0) + amt;
     });
-    return Object.entries(grouped)
+    return Object.entries(g)
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 6);
   }, [finances]);
 
   const latestDate = prices.find((p) => p.arrivalDate)?.arrivalDate;
-  const isSampleData = prices.length > 0 && prices.every((p) => p.isSample);
+  const isAllIndia = selectedState === 'All India';
+
+  const sectionsToRender: MarketCategory[] =
+    activeTab === 'all' ? ['crops', 'vegetables', 'fruits'] : [activeTab];
+
+  const renderCard = (item: MarketItem, idx: number) => {
+    const unit = getUnit(item);
+    const rawQtl = Number(item.today ?? 0);
+    const priceVal =
+      typeof item.pricePerUnit === 'number'
+        ? item.pricePerUnit
+        : unit === 'kg'
+          ? Number((rawQtl / 100).toFixed(2))
+          : rawQtl;
+    const minVal =
+      typeof item.minPricePerUnit === 'number'
+        ? item.minPricePerUnit
+        : typeof item.minPrice === 'number'
+          ? unit === 'kg'
+            ? Number((item.minPrice / 100).toFixed(2))
+            : item.minPrice
+          : priceVal;
+    const maxVal =
+      typeof item.maxPricePerUnit === 'number'
+        ? item.maxPricePerUnit
+        : typeof item.maxPrice === 'number'
+          ? unit === 'kg'
+            ? Number((item.maxPrice / 100).toFixed(2))
+            : item.maxPrice
+          : priceVal;
+
+    const decimals = unit === 'kg' && Math.abs(priceVal - Math.round(priceVal)) >= 0.005 ? 2 : 0;
+    const hasDelta = typeof item.change === 'number' && Number.isFinite(item.change);
+    const safeChange = hasDelta ? (item.change as number) : 0;
+    const isUp = hasDelta && safeChange > 0;
+    const isDown = hasDelta && safeChange < 0;
+    const hasRange = maxVal > minVal;
+    const metaLabel = [item.variety, item.grade].filter(Boolean).join(' • ');
+    const locationLabel = isAllIndia
+      ? [item.mandi, item.state].filter(Boolean).join(', ')
+      : [item.mandi, item.district].filter(Boolean).join(', ');
+
+    return (
+      <Tilt3DCard
+        key={`${item.state || ''}-${item.crop}-${item.mandi}-${item.variety || ''}-${item.grade || ''}-${idx}`}
+        maxTilt={5}
+        className="ks-depth-card p-4 rounded-2xl flex justify-between items-center gap-3"
+      >
+        <div className="min-w-0 flex-1">
+          <h3 className="font-display text-lg text-[#181D18] dark:text-[#E0E4DC] truncate leading-snug">
+            {item.crop}
+          </h3>
+          {metaLabel && (
+            <p className="text-[11px] font-medium text-[#005223] dark:text-[#8ED799] truncate mt-0.5">
+              {metaLabel}
+            </p>
+          )}
+          <div className="flex items-center gap-1 text-xs text-[#404940] dark:text-[#BFC9BD] mt-1">
+            <MapPin size={12} className="text-[#005223] dark:text-[#8ED799] shrink-0" aria-hidden="true" />
+            <span className="truncate">{locationLabel}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-[10px] font-tabular text-[#404940] dark:text-[#BFC9BD]">
+            {hasRange && (
+              <span>
+                Range: ₹{formatPriceNumber(minVal, unit)} – ₹{formatPriceNumber(maxVal, unit)}
+                {unit === 'kg' ? '/kg' : '/qtl'}
+              </span>
+            )}
+            {unit === 'kg' && rawQtl > 0 && (
+              <span className="opacity-80">
+                Mandi: ₹{Math.round(rawQtl).toLocaleString('en-IN')}/qtl
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="text-right shrink-0">
+          <div className="font-display text-xl text-[#181D18] dark:text-[#E0E4DC] flex items-baseline justify-end gap-0.5">
+            <AnimatedCounter
+              value={Number.isFinite(priceVal) ? priceVal : 0}
+              decimals={decimals}
+              prefix="₹"
+            />
+            <span className="text-[11px] font-sans font-bold text-[#404940] dark:text-[#BFC9BD]">
+              {unit === 'kg' ? '/kg' : '/qtl'}
+            </span>
+          </div>
+          {isUp ? (
+            <div className="inline-flex items-center gap-1 text-[11px] font-bold font-tabular px-2 py-0.5 rounded-full mt-1 bg-[#236B38]/12 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799]">
+              <TrendingUp size={12} aria-hidden="true" />
+              <span>+{safeChange}%</span>
+            </div>
+          ) : isDown ? (
+            <div className="inline-flex items-center gap-1 text-[11px] font-bold font-tabular px-2 py-0.5 rounded-full mt-1 bg-red-50 dark:bg-red-950/40 text-[#BA1A1A] dark:text-red-400">
+              <TrendingDown size={12} aria-hidden="true" />
+              <span>{safeChange}%</span>
+            </div>
+          ) : hasDelta ? (
+            <div className="inline-flex items-center gap-1 text-[11px] font-bold font-tabular px-2 py-0.5 rounded-full mt-1 bg-[#ECEFE7] dark:bg-[#272B26] text-[#404940] dark:text-[#BFC9BD]">
+              <Minus size={12} aria-hidden="true" />
+              <span>Flat</span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full mt-1 bg-[#ECEFE7] dark:bg-[#272B26] text-[#404940] dark:text-[#BFC9BD]">
+              <Calendar size={10} aria-hidden="true" />
+              <span>{item.arrivalDate || 'Today'}</span>
+            </div>
+          )}
+        </div>
+      </Tilt3DCard>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-[#F7FAF3] dark:bg-[#101410] pb-24">
@@ -141,14 +324,14 @@ export function MarketScreen() {
         />
 
         {/* State selector + Search */}
-        <div className="px-4 pb-3 flex gap-2">
+        <div className="px-4 pb-2.5 flex gap-2">
           <div className="relative flex-1 min-w-0">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#404940] dark:text-[#BFC9BD]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search crop or mandi..."
+              placeholder="Search wheat, tomato, mandi..."
               aria-label="Search crop or mandi"
               className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD] dark:border-[#404940] text-xs font-medium text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/70 focus:outline-none focus:border-[#005223]"
             />
@@ -164,124 +347,114 @@ export function MarketScreen() {
             ))}
           </select>
         </div>
+
+        {/* Category Section Tabs */}
+        <div className="px-4 pb-3 flex gap-2 overflow-x-auto no-scrollbar">
+          {[
+            { id: 'all' as FilterTab, label: `All (${filteredPrices.length})` },
+            { id: 'crops' as FilterTab, label: `Crops ₹/qtl (${grouped.crops.length})` },
+            { id: 'vegetables' as FilterTab, label: `Veg ₹/kg (${grouped.vegetables.length})` },
+            { id: 'fruits' as FilterTab, label: `Fruits ₹/kg (${grouped.fruits.length})` },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              aria-pressed={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-[34px] px-3.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-all ${
+                activeTab === tab.id
+                  ? 'bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] shadow-sm'
+                  : 'bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD]/80 dark:border-[#404940] text-[#404940] dark:text-[#BFC9BD]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="p-4 space-y-5">
-        {isSampleData && (
-          <div className="bg-[#FEB64D]/20 dark:bg-[#FEB64D]/10 border border-[#C4841D]/35 text-[#835400] dark:text-[#FEB64D] text-xs font-semibold px-4 py-2.5 rounded-2xl">
-            Showing sample rates — configure `DATAGOVIN_API_KEY` on the server for live Agmarknet prices.
+      <div className="p-4 space-y-6">
+        {loading ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="text-sm text-[#404940] dark:text-[#BFC9BD] py-12 ks-depth-card rounded-2xl text-center"
+          >
+            Loading live {selectedState} Mandi prices...
           </div>
+        ) : error ? (
+          <div
+            role="alert"
+            className="text-sm text-[#BA1A1A] dark:text-red-300 py-5 px-4 bg-red-50 dark:bg-red-950/40 rounded-2xl border border-red-200 dark:border-red-900/50 text-center space-y-3"
+          >
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={() => loadPrices(selectedState, true)}
+              className="min-h-[40px] px-5 rounded-full bg-[#BA1A1A] text-white text-xs font-bold"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          sectionsToRender.map((cat) => {
+            const meta = SECTION_META[cat];
+            const Icon = meta.icon;
+            const items = grouped[cat];
+            const showAllIndiaHint = cat === 'crops' && !isAllIndia && items.length <= 5 && !searchQuery.trim();
+
+            return (
+              <section key={cat} className="space-y-3">
+                <div className="flex items-center justify-between px-1 gap-2">
+                  <h2 className="text-xs font-bold text-[#181D18] dark:text-[#E0E4DC] tracking-wider uppercase flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-lg bg-[#236B38]/12 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799] flex items-center justify-center shrink-0">
+                      <Icon size={15} />
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <PulseRadarDot color={cat === 'crops' ? 'gold' : 'emerald'} />
+                      {meta.label} ({items.length})
+                    </span>
+                  </h2>
+                  <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#ECEFE7] dark:bg-[#1C211C] border border-[#BFC9BD]/70 dark:border-[#404940] text-[#005223] dark:text-[#8ED799] uppercase shrink-0">
+                    {meta.unitLabel}
+                  </span>
+                </div>
+
+                {showAllIndiaHint && (
+                  <div className="rounded-2xl p-3.5 bg-[#FEB64D]/15 dark:bg-[#FEB64D]/10 border border-[#C4841D]/30 flex items-center justify-between gap-3">
+                    <p className="text-[11px] font-medium text-[#714800] dark:text-[#FEB64D] leading-snug">
+                      {items.length === 0
+                        ? `No grain or crop lots reported in ${selectedState} today.`
+                        : `Only ${items.length} crop lot${items.length === 1 ? '' : 's'} reported in ${selectedState} today (${latestDate || 'today'}).`}{' '}
+                      See live national rates for Wheat, Paddy, Maize & Mustard.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedState('All India');
+                        setActiveTab('crops');
+                      }}
+                      className="shrink-0 min-h-[34px] px-3 rounded-full bg-[#C4841D] hover:bg-[#A46809] text-white text-[10px] font-bold inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Globe size={12} />
+                      <span>All India</span>
+                    </button>
+                  </div>
+                )}
+
+                {items.length > 0 ? (
+                  <div className="space-y-3">
+                    {items.map((item, idx) => renderCard(item, idx))}
+                  </div>
+                ) : (
+                  <div className="text-xs text-[#404940] dark:text-[#BFC9BD] py-7 px-4 ks-depth-card rounded-2xl text-center">
+                    {meta.emptyText}
+                  </div>
+                )}
+              </section>
+            );
+          })
         )}
-
-        <section>
-          <div className="flex items-center justify-between mb-3 px-1">
-            <h2 className="text-[11px] font-bold text-[#404940] dark:text-[#BFC9BD] tracking-wider uppercase flex items-center gap-1.5">
-              <PulseRadarDot color={isSampleData ? 'gold' : 'emerald'} />
-              <span>{isSampleData ? 'Sample' : 'Live'} Mandi Prices ({filteredPrices.length})</span>
-            </h2>
-            <span className="text-[10px] font-bold text-[#404940] dark:text-[#BFC9BD] uppercase">₹ / Quintal</span>
-          </div>
-
-          <div className="space-y-3">
-            {loading ? (
-              <div
-                role="status"
-                aria-live="polite"
-                className="text-sm text-[#404940] dark:text-[#BFC9BD] py-10 ks-depth-card rounded-2xl text-center"
-              >
-                Loading live {selectedState} Mandi prices...
-              </div>
-            ) : error ? (
-              <div
-                role="alert"
-                className="text-sm text-[#BA1A1A] dark:text-red-300 py-5 px-4 bg-red-50 dark:bg-red-950/40 rounded-2xl border border-red-200 dark:border-red-900/50 text-center space-y-3"
-              >
-                <p>{error}</p>
-                <button
-                  type="button"
-                  onClick={() => loadPrices(selectedState, true)}
-                  className="min-h-[40px] px-5 rounded-full bg-[#BA1A1A] text-white text-xs font-bold"
-                >
-                  Retry
-                </button>
-              </div>
-            ) : filteredPrices.length > 0 ? (
-              filteredPrices.map((item, idx) => {
-                const hasDelta = typeof item.change === 'number' && Number.isFinite(item.change);
-                const safeChange = hasDelta ? (item.change as number) : 0;
-                const isUp = hasDelta && safeChange > 0;
-                const isDown = hasDelta && safeChange < 0;
-                const priceVal = Number(item.today ?? 0);
-                const hasRange =
-                  typeof item.minPrice === 'number' &&
-                  typeof item.maxPrice === 'number' &&
-                  item.maxPrice > item.minPrice;
-                const metaLabel = [item.variety, item.grade].filter(Boolean).join(' • ');
-
-                return (
-                  <Tilt3DCard
-                    key={`${item.crop}-${item.mandi}-${item.variety || ''}-${item.grade || ''}-${idx}`}
-                    maxTilt={5}
-                    className="ks-depth-card p-4 rounded-2xl flex justify-between items-center gap-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-display text-lg text-[#181D18] dark:text-[#E0E4DC] truncate leading-snug">
-                        {item.crop}
-                      </h3>
-                      {metaLabel && (
-                        <p className="text-[11px] font-medium text-[#005223] dark:text-[#8ED799] truncate mt-0.5">
-                          {metaLabel}
-                        </p>
-                      )}
-                      <div className="flex items-center gap-1 text-xs text-[#404940] dark:text-[#BFC9BD] mt-1">
-                        <MapPin size={12} className="text-[#005223] dark:text-[#8ED799] shrink-0" aria-hidden="true" />
-                        <span className="truncate">
-                          {item.mandi}{item.district ? `, ${item.district}` : ''}
-                        </span>
-                      </div>
-                      {hasRange && (
-                        <p className="text-[10px] font-tabular text-[#404940] dark:text-[#BFC9BD] mt-1">
-                          Range: ₹{item.minPrice?.toLocaleString('en-IN')} – ₹{item.maxPrice?.toLocaleString('en-IN')}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="text-right shrink-0">
-                      <div className="font-display text-xl text-[#181D18] dark:text-[#E0E4DC]">
-                        <AnimatedCounter value={Number.isFinite(priceVal) ? priceVal : 0} prefix="₹" />
-                      </div>
-                      {isUp ? (
-                        <div className="inline-flex items-center gap-1 text-[11px] font-bold font-tabular px-2 py-0.5 rounded-full mt-1 bg-[#236B38]/12 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799]">
-                          <TrendingUp size={12} aria-hidden="true" />
-                          <span>+{safeChange}%</span>
-                        </div>
-                      ) : isDown ? (
-                        <div className="inline-flex items-center gap-1 text-[11px] font-bold font-tabular px-2 py-0.5 rounded-full mt-1 bg-red-50 dark:bg-red-950/40 text-[#BA1A1A] dark:text-red-400">
-                          <TrendingDown size={12} aria-hidden="true" />
-                          <span>{safeChange}%</span>
-                        </div>
-                      ) : hasDelta ? (
-                        <div className="inline-flex items-center gap-1 text-[11px] font-bold font-tabular px-2 py-0.5 rounded-full mt-1 bg-[#ECEFE7] dark:bg-[#272B26] text-[#404940] dark:text-[#BFC9BD]">
-                          <Minus size={12} aria-hidden="true" />
-                          <span>Flat</span>
-                        </div>
-                      ) : (
-                        <div className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full mt-1 bg-[#ECEFE7] dark:bg-[#272B26] text-[#404940] dark:text-[#BFC9BD]">
-                          <Calendar size={10} aria-hidden="true" />
-                          <span>{item.arrivalDate || 'Today'}</span>
-                        </div>
-                      )}
-                    </div>
-                  </Tilt3DCard>
-                );
-              })
-            ) : (
-              <div className="text-sm text-[#404940] dark:text-[#BFC9BD] py-10 ks-depth-card rounded-2xl text-center">
-                No Mandi prices found for this filter.
-              </div>
-            )}
-          </div>
-        </section>
 
         <section className="ks-depth-card p-4 rounded-2xl">
           <div className="flex items-center justify-between mb-4">

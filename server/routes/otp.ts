@@ -163,6 +163,57 @@ async function sendFast2SMS(tenDigitPhone: string, body: string): Promise<{ succ
   }
 }
 
+async function sendTextbeeSMS(
+  toPhone: string,
+  body: string
+): Promise<{ success: boolean; error?: string }> {
+  const apiKey = process.env.TEXTBEE_API_KEY;
+  const deviceId = process.env.TEXTBEE_DEVICE_ID?.trim();
+
+  if (!apiKey) {
+    return { success: false, error: "Textbee API key is not configured." };
+  }
+
+  let digits = toPhone.replace(/\D/g, "");
+  if (digits.length === 10) digits = `91${digits}`;
+  const formattedTo = `+${digits}`;
+
+  const payload: Record<string, unknown> = {
+    recipients: [formattedTo],
+    message: body,
+  };
+  if (deviceId) {
+    payload.deviceId = deviceId;
+  }
+
+  try {
+    const response = await fetch("https://api.textbee.dev/api/v1/gateway/send-sms", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await response.json().catch(() => ({} as any));
+    if (response.ok && (data?.data?.success !== false && data?.success !== false)) {
+      return { success: true };
+    }
+
+    const msg =
+      data?.message ||
+      data?.error ||
+      data?.data?.message ||
+      `Textbee HTTP ${response.status}`;
+    console.warn(`[otp] Textbee SMS error (${response.status}): ${msg}`);
+    return { success: false, error: String(msg) };
+  } catch (err: any) {
+    console.warn("[otp] Textbee SMS request failed:", err?.message || err);
+    return { success: false, error: err?.message || "Network error calling Textbee." };
+  }
+}
+
 async function sendTwilioSMS(toPhone: string, body: string): Promise<{ success: boolean; error?: string }> {
   const accountSid = process.env.TWILIO_ACCOUNT_SID;
   const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -250,7 +301,7 @@ router.post("/send", otpSendLimiter, async (req, res) => {
       });
     }
 
-    // 2. Fallback: SMS OTP (Fast2SMS → Twilio)
+    // 2. SMS OTP Priority: Textbee (free Android SIM) → Fast2SMS → Twilio
     if (!phone || typeof phone !== "string") {
       return res.status(400).json({ error: "Email address or phone number is required" });
     }
@@ -263,6 +314,22 @@ router.post("/send", otpSendLimiter, async (req, res) => {
     const key = `phone:${sanitized}`;
     otpMemoryStore.set(key, { code: otpCode, expiresAt, attempts: 0 });
     const messageBody = `Kisan Saathi: Your OTP verification code is ${otpCode}. Valid for 5 mins. Please do not share this code.`;
+
+    if (process.env.TEXTBEE_API_KEY) {
+      const result = await sendTextbeeSMS(phone, messageBody);
+      if (result.success) {
+        return res.json({
+          success: true,
+          mode: "textbee",
+          channel: "sms",
+          message: "Verification code sent to your phone!",
+        });
+      }
+      otpMemoryStore.delete(key);
+      return res.status(502).json({
+        error: `Failed to deliver verification SMS: ${result.error || "Unknown delivery error."}`,
+      });
+    }
 
     if (process.env.FAST2SMS_API_KEY) {
       const result = await sendFast2SMS(sanitized, messageBody);
@@ -304,7 +371,7 @@ router.post("/send", otpSendLimiter, async (req, res) => {
 
     otpMemoryStore.delete(key);
     return res.status(503).json({
-      error: "OTP service is not configured. Set BREVO_API_KEY or FAST2SMS_API_KEY.",
+      error: "OTP service is not configured. Set BREVO_API_KEY, TEXTBEE_API_KEY, or FAST2SMS_API_KEY.",
     });
   } catch (err: any) {
     console.error("Error in /api/otp/send:", err);

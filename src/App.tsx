@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
-import { Home, Sprout, Tractor, IndianRupee, MessageSquare, User, CloudOff, Store, Users, Calendar } from "lucide-react";
+import { Home, Sprout, Tractor, MessageSquare, User, CloudOff, Store, Users, Calendar, BarChart3, Sparkles, Milk } from "lucide-react";
 import './lib/i18n';
 import { useTranslation } from "react-i18next";
 import { motion, AnimatePresence, MotionConfig } from "motion/react";
@@ -61,60 +61,112 @@ function BottomNav() {
 
   const isConsumer = user?.role === 'consumer';
 
-  const navItems = isConsumer ? [
-    { path: "/", icon: Store, label: "Market" },
-    { path: "/directory", icon: Users, label: "Farmers" },
-    { path: "/subscriptions", icon: Calendar, label: "Subs" },
-    { path: "/profile", icon: User, label: t("profile") }
-  ] : [
-    { path: "/", icon: Home, label: t("home") },
-    { path: "/crops", icon: Sprout, label: t("crops") },
-    { path: "/dairy", icon: Tractor, label: t("dairy") },
-    { path: "/finance", icon: IndianRupee, label: t("finance", "Finance") },
-    { path: "/profile", icon: User, label: t("profile") }
-  ];
+  if (isConsumer) {
+    const consumerItems = [
+      { path: "/", icon: Store, label: "Market" },
+      { path: "/directory", icon: Users, label: "Farmers" },
+      { path: "/subscriptions", icon: Calendar, label: "Subs" },
+      { path: "/profile", icon: User, label: t("profile") }
+    ];
+    const showNav = consumerItems.some(item => location.pathname === item.path || (item.path !== '/' && location.pathname.startsWith(item.path)));
+    if (!showNav) return null;
 
-  // Only show nav on main tabs and their subpages
-  const showNav = navItems.some(item => location.pathname === item.path || (item.path !== '/' && location.pathname.startsWith(item.path)));
+    return (
+      <nav aria-label="Primary navigation" className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[400px] z-50 safe-area-bottom">
+        <div className="flex justify-around items-center h-[68px] px-2 rounded-2xl bg-white/92 dark:bg-[#191D18]/92 backdrop-blur-xl border border-[#BFC9BD]/70 dark:border-[#404940] shadow-2xl">
+          {consumerItems.map((item) => {
+            const isActive = location.pathname === item.path || (item.path !== '/' && location.pathname.startsWith(item.path));
+            const Icon = item.icon;
+            return (
+              <motion.button
+                type="button"
+                key={item.path}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => navigate(item.path)}
+                whileTap={{ scale: 0.9 }}
+                className={`flex flex-col items-center justify-center min-h-[48px] w-full gap-1 transition-colors rounded-xl ${
+                  isActive
+                    ? 'text-[#005223] dark:text-[#8ED799]'
+                    : 'text-[#404940] dark:text-[#BFC9BD]'
+                }`}
+              >
+                <Icon size={20} strokeWidth={isActive ? 2.2 : 1.8} aria-hidden="true" />
+                <span className={`text-[11px] leading-tight ${isActive ? 'font-bold' : 'font-medium'}`}>{item.label}</span>
+              </motion.button>
+            );
+          })}
+        </div>
+      </nav>
+    );
+  }
+
+  const farmerPaths = ['/', '/crops', '/dairy', '/reports', '/finance', '/profile'];
+  const showNav = farmerPaths.some(path => location.pathname === path || (path !== '/' && location.pathname.startsWith(`${path}/`)));
   if (!showNav) return null;
 
+  const isRouteActive = (path: string) =>
+    path === '/' ? location.pathname === '/' : location.pathname === path || location.pathname.startsWith(`${path}/`);
+
   return (
-    <nav aria-label="Primary navigation" className="fixed bottom-0 left-0 right-0 z-50 safe-area-bottom px-2.5 pb-2 pointer-events-none">
-      <div className="pointer-events-auto flex justify-around items-center h-[68px] max-w-md mx-auto relative px-2 rounded-[26px] bg-[#FFFFFF]/88 dark:bg-[#181D18]/88 backdrop-blur-xl border border-[#BFC9BD]/70 dark:border-[#8ED799]/18 shadow-[0_14px_34px_-10px_rgba(0,57,22,0.28),0_1px_0_rgba(255,255,255,0.85)_inset] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.75)]">
-        {navItems.map((item) => {
-          const isActive = location.pathname === item.path || (item.path !== '/' && location.pathname.startsWith(item.path));
+    <nav aria-label="Primary navigation" className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[400px] z-50 safe-area-bottom">
+      <div className="relative rounded-2xl px-2 py-1.5 bg-white/94 dark:bg-[#191D18]/92 backdrop-blur-xl border border-[#BFC9BD]/80 dark:border-[#404940] shadow-[0_14px_34px_-10px_rgba(0,57,22,0.22)] dark:shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)] grid grid-cols-5 items-center">
+        {[
+          { path: '/', icon: Home, label: t('home', 'Home') },
+          { path: '/crops', icon: Sprout, label: t('crops', 'Crops') },
+        ].map((item) => {
+          const active = isRouteActive(item.path);
           const Icon = item.icon;
           return (
-            <motion.button
-              type="button"
+            <button
               key={item.path}
-              aria-current={isActive ? 'page' : undefined}
+              type="button"
+              aria-current={active ? 'page' : undefined}
               onClick={() => navigate(item.path)}
-              whileTap={{ scale: 0.88 }}
-              className={`flex flex-col items-center justify-center min-h-[48px] w-full space-y-1 transition-colors rounded-2xl relative ${
-                isActive
-                  ? 'text-[#005223] dark:text-[#8ED799]'
-                  : 'text-[#404940] dark:text-[#BFC9BD] hover:text-[#181D18] dark:hover:text-[#E0E4DC]'
+              className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-transform active:scale-95 ${
+                active ? 'text-[#005223] dark:text-[#8ED799]' : 'text-[#404940] dark:text-[#BFC9BD]'
               }`}
             >
-              <div className="relative flex items-center justify-center">
-                {isActive && (
-                  <motion.div
-                    layoutId="nav-pill"
-                    transition={{ type: 'spring', stiffness: 460, damping: 30 }}
-                    className="absolute -inset-x-3.5 -inset-y-1.5 bg-gradient-to-b from-[#005223]/14 to-[#005223]/6 dark:from-[#8ED799]/22 dark:to-[#8ED799]/10 border border-[#005223]/15 dark:border-[#8ED799]/25 rounded-full -z-10 shadow-xs"
-                  />
-                )}
-                <motion.span
-                  animate={{ y: isActive ? -1.5 : 0, scale: isActive ? 1.08 : 1 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 22 }}
-                  className="flex"
-                >
-                  <Icon size={21} strokeWidth={isActive ? 2.4 : 1.9} aria-hidden="true" />
-                </motion.span>
-              </div>
-              <span className={`text-[10.5px] leading-tight ${isActive ? 'font-bold' : 'font-medium'}`}>{item.label}</span>
-            </motion.button>
+              <Icon size={20} strokeWidth={active ? 2.2 : 1.8} aria-hidden="true" />
+              <span className={`text-[11px] leading-tight ${active ? 'font-semibold' : 'font-medium'}`}>{item.label}</span>
+            </button>
+          );
+        })}
+
+        {/* Elevated Glowing Center Kisan GPT Orb — exact Stitch match */}
+        <div className="flex flex-col items-center justify-center -mt-6">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.92 }}
+            onClick={() => navigate('/ai')}
+            aria-label="Open Kisan GPT AI Assistant"
+            className="w-14 h-14 rounded-full bg-[#005223] text-white border-2 border-[#FEB64D] shadow-[0_8px_22px_rgba(0,82,35,0.35),0_0_0_4px_#F7FAF3] dark:bg-[#8ED799] dark:text-[#003916] dark:border-[#101410] dark:shadow-[0_0_24px_rgba(142,215,153,0.45),0_6px_16px_rgba(0,0,0,0.55)] flex items-center justify-center"
+          >
+            <Sparkles size={24} strokeWidth={2} aria-hidden="true" />
+          </motion.button>
+          <span className="text-[10.5px] font-medium text-[#005223] dark:text-[#8ED799] mt-0.5 whitespace-nowrap">
+            Kisan GPT
+          </span>
+        </div>
+
+        {[
+          { path: '/dairy', icon: Milk, label: t('dairy', 'Dairy') },
+          { path: '/reports', icon: BarChart3, label: t('reports', 'Reports') },
+        ].map((item) => {
+          const active = isRouteActive(item.path);
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.path}
+              type="button"
+              aria-current={active ? 'page' : undefined}
+              onClick={() => navigate(item.path)}
+              className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-transform active:scale-95 ${
+                active ? 'text-[#005223] dark:text-[#8ED799]' : 'text-[#404940] dark:text-[#BFC9BD]'
+              }`}
+            >
+              <Icon size={20} strokeWidth={active ? 2.2 : 1.8} aria-hidden="true" />
+              <span className={`text-[11px] leading-tight ${active ? 'font-semibold' : 'font-medium'}`}>{item.label}</span>
+            </button>
           );
         })}
       </div>
@@ -126,7 +178,7 @@ function PageWrapper({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const { user } = useAuth();
   const isConsumer = user?.role === 'consumer';
-  const navPaths = isConsumer ? ['/', '/directory', '/subscriptions', '/profile'] : ['/', '/crops', '/dairy', '/finance', '/profile'];
+  const navPaths = isConsumer ? ['/', '/directory', '/subscriptions', '/profile'] : ['/', '/crops', '/dairy', '/reports', '/finance', '/profile'];
   const showNav = navPaths.some(path => location.pathname === path || (path !== '/' && location.pathname.startsWith(`${path}/`)));
 
   return (
@@ -135,7 +187,7 @@ function PageWrapper({ children }: { children: React.ReactNode }) {
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -10, scale: 0.99 }}
       transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-      className={`${showNav ? 'pb-28' : 'pb-0'} max-w-md mx-auto bg-[#F7FAF3] dark:bg-[#101410] min-h-[100dvh] relative shadow-2xl shadow-[#003916]/12 dark:shadow-black/70`}
+      className={`${showNav ? 'pb-32' : 'pb-0'} max-w-md mx-auto bg-[#F7FAF3] dark:bg-[#101410] min-h-[100dvh] relative shadow-2xl shadow-[#003916]/12 dark:shadow-black/70`}
     >
       {children}
     </motion.div>
@@ -149,8 +201,11 @@ function FloatingAIFab() {
   if (['/ai', '/login', '/register'].includes(location.pathname)) return null;
 
   const isConsumer = user?.role === 'consumer';
-  const navPaths = isConsumer ? ['/', '/directory', '/subscriptions', '/profile'] : ['/', '/crops', '/dairy', '/finance', '/profile'];
+  const navPaths = isConsumer ? ['/', '/directory', '/subscriptions', '/profile'] : ['/', '/crops', '/dairy', '/reports', '/finance', '/profile'];
   const showNav = navPaths.some(path => location.pathname === path || (path !== '/' && location.pathname.startsWith(`${path}/`)));
+
+  // Hide corner FAB when Farmer dock already displays the elevated center Kisan GPT orb
+  if (!isConsumer && showNav) return null;
 
   return (
     <motion.button
@@ -272,24 +327,14 @@ function InnerApp() {
 }
 
 export default function App() {
-  const [showSplash, setShowSplash] = useState(() => {
-    try {
-      return sessionStorage.getItem('ks_splash_seen') !== 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [showSplash, setShowSplash] = useState(true);
 
   useEffect(() => {
-    if (!showSplash) return;
     const timer = setTimeout(() => {
-      try {
-        sessionStorage.setItem('ks_splash_seen', 'true');
-      } catch {}
       setShowSplash(false);
     }, 1500);
     return () => clearTimeout(timer);
-  }, [showSplash]);
+  }, []);
 
   return (
     <MotionConfig reducedMotion="user">

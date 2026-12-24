@@ -80,10 +80,11 @@ export function Tilt3DCard({
         onClick={onClick}
         onKeyDown={onClick ? handleKeyDown : undefined}
         onPointerEnter={(e) => {
-          setHovered(true);
+          if (e.pointerType !== 'touch') setHovered(true);
           updatePointer(e.clientX, e.clientY);
         }}
         onPointerMove={(e) => updatePointer(e.clientX, e.clientY)}
+        onPointerUp={resetPointer}
         onPointerLeave={resetPointer}
         onPointerCancel={resetPointer}
         whileTap={{ scale: 0.965 }}
@@ -104,7 +105,7 @@ export function Tilt3DCard({
               background: useTransform(
                 [glareX, glareY],
                 ([x, y]) =>
-                  `radial-gradient(circle 140px at ${x} ${y}, rgba(255,255,255,0.32), transparent 72%)`
+                  `radial-gradient(circle 140px at ${x} ${y}, rgba(255,255,255,0.18), transparent 72%)`
               ),
               opacity: hovered ? 1 : 0,
             }}

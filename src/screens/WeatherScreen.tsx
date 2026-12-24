@@ -1,26 +1,48 @@
 import { useEffect, useState, useCallback } from 'react';
 import { ScreenHeader } from '../components/ScreenHeader';
-import { CloudRain, Cloud, Wind, Sun, Droplet, RefreshCw, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { CloudRain, Cloud, Wind, Sun, Droplet, RefreshCw, Loader2, CheckCircle2, AlertTriangle, Gauge } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { fetchWeather, fetchSprayRecommendation } from '../lib/api';
+import { resolveUserWeatherQuery } from '../lib/location';
+import { useAuth } from '../lib/AuthContext';
 import { Tilt3DCard, AnimatedCounter, AmbientParticles, PulseRadarDot } from '../components/Motion3D';
 
 interface ForecastDay {
   day: string;
   date?: string;
   temp: number;
+  tempMin?: number;
+  tempMax?: number;
   condition?: string;
+  description?: string;
   rainProb: number;
+  icon?: string;
+}
+
+interface HourlySlot {
+  time: string;
+  temp: number;
+  rainProb: number;
+  windSpeed: number;
+  condition: string;
   icon?: string;
 }
 
 interface WeatherData {
   temp: number;
+  feelsLike?: number;
   humidity: number;
+  pressure?: number;
+  visibility?: number | null;
   windSpeed: number;
   rainProb: number;
   condition: string;
+  description?: string;
+  city?: string;
+  country?: string;
+  updatedAt?: string;
+  hourly?: HourlySlot[];
   forecast?: ForecastDay[];
 }
 
@@ -33,6 +55,7 @@ interface SprayRecommendation {
 export function WeatherScreen() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [data, setData] = useState<WeatherData | null>(null);
   const [sprayRec, setSprayRec] = useState<SprayRecommendation | null>(null);
   const [sprayError, setSprayError] = useState(false);
@@ -46,7 +69,12 @@ export function WeatherScreen() {
     setError(null);
     setSprayError(false);
 
-    fetchWeather()
+    resolveUserWeatherQuery({
+      city: user?.city,
+      district: user?.district,
+      state: user?.state,
+    })
+      .then((query) => fetchWeather(query))
       .then((d: WeatherData) => {
         if (!active) return;
         setData(d);
@@ -61,14 +89,14 @@ export function WeatherScreen() {
       })
       .catch((err) => {
         if (!active) return;
-        setError(err?.message || 'Unable to load weather data. Please try again.');
+        setError(err?.message || 'Unable to load live weather data. Please try again.');
         setLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.city, user?.district, user?.state]);
 
   useEffect(() => {
     return loadWeather();
@@ -78,7 +106,7 @@ export function WeatherScreen() {
     return (
       <div className="min-h-screen bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] p-6 flex flex-col items-center justify-center gap-3">
         <Loader2 size={32} className="animate-spin text-[#005223] dark:text-[#8ED799]" />
-        <p className="text-sm font-medium text-[#404940] dark:text-[#BFC9BD]">Loading weather forecast...</p>
+        <p className="text-sm font-medium text-[#404940] dark:text-[#BFC9BD]">Loading live weather forecast...</p>
       </div>
     );
   }
@@ -120,12 +148,16 @@ export function WeatherScreen() {
         : 'text-sky-200';
 
   const isSprayGood = sprayRec?.isGood ?? (data.windSpeed < 15 && data.rainProb < 35);
+  const locationSubtitle = [data.city || 'Your Location', data.country].filter(Boolean).join(', ');
+  const updatedTime = data.updatedAt
+    ? new Date(data.updatedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+    : null;
 
   return (
     <div className="min-h-screen bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] pb-24">
       <ScreenHeader
         title={t('weather_forecast', 'Weather & Spray')}
-        subtitle="Ludhiana, Punjab"
+        subtitle={`${locationSubtitle}${updatedTime ? ` • ${updatedTime}` : ''}`}
         onBack={() => navigate(-1)}
         rightSlot={
           <button
@@ -147,33 +179,43 @@ export function WeatherScreen() {
             <div className="flex items-center justify-between gap-4 mb-5">
               <div>
                 <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#9FE9A9]">
-                  <PulseRadarDot color="emerald" /> Current Conditions
+                  <PulseRadarDot color="emerald" /> Live • {data.city || 'OpenWeather'}
                 </span>
                 <div className="font-display text-6xl leading-none mt-1.5 drop-shadow-sm">
                   <AnimatedCounter value={Number(data.temp) || 0} suffix="°" /><span className="text-3xl text-white/75">C</span>
                 </div>
-                <div className="text-base font-medium text-white/95 mt-1">{data.condition}</div>
+                <div className="text-sm font-medium text-white/95 mt-1 capitalize">
+                  {data.description || data.condition}
+                  {typeof data.feelsLike === 'number' && (
+                    <span className="text-white/75 ml-1.5">• Feels {data.feelsLike}°C</span>
+                  )}
+                </div>
               </div>
               <div className="w-20 h-20 ks-glass rounded-2xl flex items-center justify-center shrink-0 ks-float-slow">
                 <MainIcon size={46} className={mainIconColor} aria-hidden="true" />
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="ks-glass p-3 rounded-2xl flex flex-col items-center">
-                <CloudRain size={18} className="mb-1 text-sky-200" aria-hidden="true" />
-                <div className="text-sm font-bold"><AnimatedCounter value={Number(data.rainProb) || 0} suffix="%" /></div>
-                <div className="text-[10px] text-white/75 uppercase tracking-wider">Rain</div>
+            <div className="grid grid-cols-4 gap-2">
+              <div className="ks-glass p-2.5 rounded-2xl flex flex-col items-center">
+                <CloudRain size={16} className="mb-1 text-sky-200" aria-hidden="true" />
+                <div className="text-xs font-bold"><AnimatedCounter value={Number(data.rainProb) || 0} suffix="%" /></div>
+                <div className="text-[9px] text-white/75 uppercase tracking-wider">Rain</div>
               </div>
-              <div className="ks-glass p-3 rounded-2xl flex flex-col items-center">
-                <Wind size={18} className="mb-1 text-[#9FE9A9]" aria-hidden="true" />
-                <div className="text-sm font-bold"><AnimatedCounter value={Number(data.windSpeed) || 0} suffix=" km/h" /></div>
-                <div className="text-[10px] text-white/75 uppercase tracking-wider">Wind</div>
+              <div className="ks-glass p-2.5 rounded-2xl flex flex-col items-center">
+                <Wind size={16} className="mb-1 text-[#9FE9A9]" aria-hidden="true" />
+                <div className="text-xs font-bold"><AnimatedCounter value={Number(data.windSpeed) || 0} /> <span className="text-[9px]">km/h</span></div>
+                <div className="text-[9px] text-white/75 uppercase tracking-wider">Wind</div>
               </div>
-              <div className="ks-glass p-3 rounded-2xl flex flex-col items-center">
-                <Droplet size={18} className="mb-1 text-[#FEB64D]" aria-hidden="true" />
-                <div className="text-sm font-bold"><AnimatedCounter value={Number(data.humidity) || 0} suffix="%" /></div>
-                <div className="text-[10px] text-white/75 uppercase tracking-wider">Humidity</div>
+              <div className="ks-glass p-2.5 rounded-2xl flex flex-col items-center">
+                <Droplet size={16} className="mb-1 text-[#FEB64D]" aria-hidden="true" />
+                <div className="text-xs font-bold"><AnimatedCounter value={Number(data.humidity) || 0} suffix="%" /></div>
+                <div className="text-[9px] text-white/75 uppercase tracking-wider">Humid</div>
+              </div>
+              <div className="ks-glass p-2.5 rounded-2xl flex flex-col items-center">
+                <Gauge size={16} className="mb-1 text-[#E0E4DC]" aria-hidden="true" />
+                <div className="text-xs font-bold font-tabular">{data.pressure || '—'}</div>
+                <div className="text-[9px] text-white/75 uppercase tracking-wider">hPa</div>
               </div>
             </div>
           </div>
@@ -183,7 +225,7 @@ export function WeatherScreen() {
         <section
           className={`rounded-2xl p-4 border ${
             isSprayGood
-              ? 'bg-[#FFFFFF] dark:bg-[#1C211C] border-[#005223]/30 dark:border-[#8ED799]/35'
+              ? 'ks-depth-card border-[#005223]/30 dark:border-[#8ED799]/35'
               : 'bg-[#FEB64D]/15 dark:bg-[#FEB64D]/10 border-[#C4841D]/40'
           }`}
         >
@@ -209,13 +251,43 @@ export function WeatherScreen() {
               Spray advice is temporarily unavailable. Check wind speed and rain probability above.
             </p>
           ) : (
-            <p className="text-sm text-[#404940] dark:text-[#BFC9BD]">Analyzing weather window...</p>
+            <p className="text-sm text-[#404940] dark:text-[#BFC9BD]">Analyzing live weather window...</p>
           )}
         </section>
 
+        {/* Live Next 24h Strip */}
+        {data.hourly && data.hourly.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="text-[11px] font-bold text-[#404940] dark:text-[#BFC9BD] uppercase tracking-wider px-1">
+              Next 24 Hours (Live)
+            </h2>
+            <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+              {data.hourly.map((slot, i) => (
+                <div
+                  key={`${slot.time}-${i}`}
+                  className="ks-depth-card min-w-[76px] rounded-2xl p-3 flex flex-col items-center gap-1 shrink-0"
+                >
+                  <span className="text-[10px] font-bold text-[#404940] dark:text-[#BFC9BD] whitespace-nowrap">{slot.time}</span>
+                  {slot.icon ? (
+                    <img
+                      src={`https://openweathermap.org/img/wn/${slot.icon}.png`}
+                      alt={slot.condition}
+                      className="w-8 h-8 bg-[#005223]/10 dark:bg-white/10 rounded-full"
+                    />
+                  ) : (
+                    <Cloud size={18} className="text-[#404940] dark:text-[#BFC9BD]" />
+                  )}
+                  <span className="font-display text-sm font-tabular text-[#181D18] dark:text-[#E0E4DC]">{slot.temp}°</span>
+                  <span className="text-[10px] font-tabular text-[#1A73E8] dark:text-sky-300">{slot.rainProb}%</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* 5-Day Forecast */}
         {data.forecast && data.forecast.length > 0 && (
-          <section className="bg-[#FFFFFF] dark:bg-[#1C211C] rounded-2xl border border-[#BFC9BD]/80 dark:border-[#404940] overflow-hidden">
+          <section className="ks-depth-card rounded-2xl overflow-hidden">
             <div className="px-4 py-3 border-b border-[#BFC9BD]/50 dark:border-[#404940] bg-[#F1F5ED] dark:bg-[#181D18]">
               <h2 className="text-xs font-bold text-[#404940] dark:text-[#BFC9BD] uppercase tracking-wider">
                 {t('5_day_forecast', '5-Day Forecast')}
