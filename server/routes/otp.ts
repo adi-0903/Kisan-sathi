@@ -176,7 +176,7 @@ router.post("/verify-firebase-token", otpVerifyLimiter, (req, res) => {
       }
 
       const user = lookupData.users[0];
-      const verifiedPhone = normalizePhone(String(user?.phoneNumber || ""));
+      const verifiedPhone = normalizePhone(String(user.phoneNumber || ""));
       if (!verifiedPhone) {
         return res.status(400).json({ error: "No verified phone number found in Firebase token." });
       }

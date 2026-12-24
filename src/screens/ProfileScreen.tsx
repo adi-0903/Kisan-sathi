@@ -185,7 +185,7 @@ export function ProfileScreen() {
       0
     );
   const quotaPeriodOrders = consumerOrders.filter((o) => {
-    const rawDate = typeof o.createdAt === 'object' && o.createdAt?.toDate
+    const rawDate = typeof o.createdAt === 'object' && o.createdAt.toDate
       ? o.createdAt.toDate()
       : o.createdAt || 0;
     const ts = new Date(rawDate).getTime();
