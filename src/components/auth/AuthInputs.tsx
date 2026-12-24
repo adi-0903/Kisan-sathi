@@ -25,6 +25,8 @@ export function LanguagePill({ className = '' }: { className?: string }) {
             {idx > 0 && <span className="h-3 w-px bg-white/25 mx-0.5" />}
             <button
               type="button"
+              lang={lang.code}
+              aria-pressed={isActive}
               onClick={() => i18n.changeLanguage(lang.code)}
               className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-all ${
                 isActive
@@ -57,8 +59,8 @@ export function PhoneInput({
   autoFocus = false,
 }: PhoneInputProps) {
   return (
-    <div className="flex items-center bg-white dark:bg-[#11231B] border border-emerald-900/15 dark:border-emerald-500/25 rounded-2xl overflow-hidden shadow-xs focus-within:ring-2 focus-within:ring-emerald-600/35 focus-within:border-emerald-600 transition-all">
-      <div className="flex items-center gap-1.5 pl-3 pr-2.5 py-2.5 bg-emerald-50/80 dark:bg-emerald-950/60 border-r border-emerald-900/10 dark:border-emerald-500/20 text-sm font-bold text-emerald-950 dark:text-emerald-100 select-none shrink-0">
+    <div className="flex items-center bg-white border border-emerald-900/15 rounded-2xl overflow-hidden shadow-xs focus-within:ring-2 focus-within:ring-emerald-600/35 focus-within:border-emerald-600 transition-all">
+      <div className="flex items-center gap-1.5 pl-3 pr-2.5 py-2.5 bg-emerald-50/80 border-r border-emerald-900/10 text-sm font-bold text-emerald-950 select-none shrink-0">
         <svg viewBox="0 0 24 16" className="w-5 h-3.5 rounded-[2px] shadow-xs shrink-0" aria-hidden="true">
           <rect width="24" height="5.33" fill="#FF9933" />
           <rect y="5.33" width="24" height="5.34" fill="#FFFFFF" />
@@ -74,14 +76,14 @@ export function PhoneInput({
         autoFocus={autoFocus}
         value={value}
         onChange={(e) => {
-          const next = e.target.value.replace(/[^\d+\s-]/g, '').slice(0, 14);
+          const next = e.target.value.replace(/\D/g, '').slice(0, 10);
           onChange(next);
         }}
         placeholder={placeholder}
         required={required}
-        className="w-full bg-transparent px-3 py-2.5 text-[15px] font-semibold tracking-wide text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none"
+        className="w-full bg-transparent px-3 py-2.5 text-[15px] font-semibold tracking-wide text-gray-900 placeholder:text-gray-400 focus:outline-none"
       />
-      <Phone size={15} className="mr-3 text-emerald-700/45 dark:text-emerald-300/40 shrink-0" />
+      <Phone size={15} className="mr-3 text-emerald-700/45 shrink-0" aria-hidden="true" />
     </div>
   );
 }
@@ -157,7 +159,7 @@ export function PinBoxInput({
   const isCompact = length > 4;
 
   return (
-    <div className="flex items-center justify-center gap-2 sm:gap-2.5">
+    <div role="group" aria-label={length === 4 ? '4-digit PIN' : '6-digit verification code'} className="flex items-center justify-center gap-2 sm:gap-2.5">
       {Array.from({ length }, (_, idx) => {
         const digit = digits[idx] || '';
         return (
@@ -178,10 +180,10 @@ export function PinBoxInput({
             aria-label={`Digit ${idx + 1}`}
             className={`${
               isCompact ? 'w-10 h-11 text-lg' : 'w-12 h-12 text-xl'
-            } text-center font-black rounded-2xl bg-white dark:bg-[#11231B] border-2 ${
+            } text-center font-black rounded-2xl bg-white border-2 ${
               digit
-                ? 'border-emerald-600 text-emerald-950 dark:text-white shadow-sm'
-                : 'border-emerald-900/15 dark:border-emerald-500/25 text-gray-900 dark:text-white'
+                ? 'border-emerald-600 text-emerald-950 shadow-sm'
+                : 'border-emerald-900/15 text-gray-900'
             } focus:outline-none focus:border-emerald-600 focus:ring-4 focus:ring-emerald-500/15 transition-all`}
           />
         );
@@ -190,7 +192,7 @@ export function PinBoxInput({
         <button
           type="button"
           onClick={() => setMasked((m) => !m)}
-          className="ml-1 p-2.5 rounded-xl text-gray-500 dark:text-emerald-200/70 hover:text-emerald-800 dark:hover:text-white hover:bg-emerald-50 dark:hover:bg-emerald-900/40 transition-colors"
+          className="ml-1 p-2.5 rounded-xl text-gray-500 hover:text-emerald-800 hover:bg-emerald-50 transition-colors"
           aria-label={masked ? 'Show PIN' : 'Hide PIN'}
           title={masked ? 'Show PIN' : 'Hide PIN'}
         >

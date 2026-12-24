@@ -7,14 +7,11 @@ import {
   Loader2,
   ShieldCheck,
   Lock,
-  MessageSquare,
-  Phone,
   Mail,
   AlertCircle,
   RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
-import { dbClient } from '../lib/dbClient';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { PhoneInput, PinBoxInput } from '../components/auth/AuthInputs';
 
@@ -45,14 +42,6 @@ export function LoginScreen() {
   const showError = (msg: string) => {
     setError(msg);
     setErrorKey((k) => k + 1);
-  };
-
-  const formatPhoneNumber = (num: string) => {
-    let cleaned = num.replace(/\D/g, '');
-    if (num.startsWith('+')) return '+' + cleaned;
-    if (cleaned.startsWith('0')) cleaned = cleaned.substring(1);
-    if (cleaned.length === 10) return '+91' + cleaned;
-    return '+' + cleaned;
   };
 
   const switchMode = (mode: LoginMode) => {
@@ -243,8 +232,8 @@ export function LoginScreen() {
                 className="absolute inset-0 bg-gradient-to-r from-[#0B5D3B] to-[#064329] rounded-full shadow-md -z-10"
               />
             )}
-            <MessageSquare size={14} />
-            <span>{t('sms_otp_tab', 'SMS OTP')}</span>
+            <Mail size={14} />
+            <span>{t('sms_otp_tab', 'Email OTP')}</span>
           </button>
         </div>
 
@@ -267,7 +256,7 @@ export function LoginScreen() {
               animate={{ opacity: 1, x: [0, -6, 6, -4, 4, 0] }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.35 }}
-              className="mb-4 flex items-start gap-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300 text-xs font-semibold px-3.5 py-3 rounded-2xl"
+              className="mb-4 flex items-start gap-2.5 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold px-3.5 py-3 rounded-2xl"
             >
               <AlertCircle size={16} className="shrink-0 mt-0.5" />
               <span>{error}</span>
@@ -438,15 +427,15 @@ export function LoginScreen() {
                     setOtp('');
                     setError('');
                   }}
-                  className="text-gray-500 dark:text-emerald-200/65 hover:text-emerald-800 dark:hover:text-white"
+                  className="text-gray-600 hover:text-emerald-800"
                 >
-                  {t('change_phone', 'Change Phone Number')}
+                  {t('change_email', 'Change Email Address')}
                 </button>
                 <button
                   type="button"
                   disabled={resendTimer > 0 || loading}
                   onClick={sendOtpRequest}
-                  className="inline-flex items-center gap-1 text-emerald-700 dark:text-amber-300 disabled:text-gray-400 dark:disabled:text-gray-500"
+                  className="inline-flex items-center gap-1 text-emerald-700 disabled:text-gray-400"
                 >
                   <RefreshCw size={12} />
                   {resendTimer > 0

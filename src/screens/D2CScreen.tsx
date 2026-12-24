@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Store, Plus, Tag, MapPin, Search, Package, TrendingUp, X, Image as ImageIcon, CheckCircle, Clock } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
+import { ScreenHeader } from '../components/ScreenHeader';
+import { Store, Plus, Package, TrendingUp, X, CheckCircle, Clock } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../lib/AuthContext';
 import { dbClient } from '../lib/dbClient';
@@ -8,6 +10,7 @@ import { useSyncState } from '../lib/store';
 
 export function D2CScreen() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'listings' | 'orders'>('listings');
   
@@ -26,25 +29,25 @@ export function D2CScreen() {
     status: 'Listed'
   });
 
-  // Fetch products
+  // Fetch produce products (exclude agri-inputs)
   useEffect(() => {
-    if (user && activeTab === 'listings') {
+    if (user) {
       const unsub = dbClient.subscribe('products', [{ field: 'supplierId', op: '==', value: user.uid }], (items) => {
-        setProducts(items);
+        setProducts((Array.isArray(items) ? items : []).filter((p: any) => !p.isAgriInput));
       });
       return () => unsub();
     }
-  }, [user, activeTab]);
+  }, [user]);
 
-  // Fetch orders
+  // Always subscribe orders so the badge count is accurate
   useEffect(() => {
-    if (user && activeTab === 'orders') {
+    if (user) {
       const unsub = dbClient.subscribe('orders', [{ field: 'supplierId', op: '==', value: user.uid }], (items) => {
-        setOrders(items);
+        setOrders((Array.isArray(items) ? items : []).filter((o: any) => !o.isAgriInput));
       });
       return () => unsub();
     }
-  }, [user, activeTab]);
+  }, [user]);
 
 
   const handleSaveProduct = async () => {
@@ -158,42 +161,58 @@ export function D2CScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 pb-24">
-      {/* Header */}
-      <header className="bg-white dark:bg-gray-800 shadow-sm sticky top-0 z-10 border-b border-gray-100 dark:border-gray-700">
-        <div className="p-4 flex justify-between items-center bg-gradient-to-r from-emerald-600 to-green-500 text-white">
-          <div>
-            <h1 className="font-bold text-xl flex items-center space-x-2">
-              <Store size={22} />
-              <span>{t('d2c_title')}</span>
-            </h1>
-            <p className="text-xs text-emerald-100 opacity-90 mt-1">Sell directly to urban consumers</p>
-          </div>
-          <div className="bg-white/20 p-2 rounded-xl backdrop-blur-sm">
-            <TrendingUp size={24} className="text-white" />
-          </div>
-        </div>
+    <div className="min-h-screen bg-[#F7FAF3] dark:bg-[#101410] pb-24">
+      <div className="sticky top-0 z-30 bg-[#F7FAF3]/95 dark:bg-[#101410]/95 backdrop-blur-md border-b border-[#BFC9BD]/70 dark:border-[#404940]">
+        <ScreenHeader
+          title={t('d2c_title')}
+          subtitle="Sell directly to consumers"
+          onBack={() => navigate(-1)}
+          sticky={false}
+          className="border-b-0 bg-transparent dark:bg-transparent backdrop-blur-none"
+          rightSlot={
+            <div className="w-10 h-10 rounded-full bg-[#236B38]/12 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799] flex items-center justify-center">
+              <TrendingUp size={18} aria-hidden="true" />
+            </div>
+          }
+        />
 
-        <div className="flex px-4 py-2 space-x-4">
-          <button 
-            onClick={() => setActiveTab('listings')}
-            className={`flex-1 py-3 text-sm font-bold border-b-2 transition-colors ${activeTab === 'listings' ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-          >
-            My Listings
-          </button>
-          <button 
-            onClick={() => setActiveTab('orders')}
-            className={`flex-1 py-3 text-sm font-bold border-b-2 transition-colors ${activeTab === 'orders' ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-          >
-            Active Orders ({orders.filter(o => o.status !== 'Delivered').length})
-          </button>
+        <div className="px-4 pb-3">
+          <div role="tablist" aria-label="D2C storefront tabs" className="grid grid-cols-2 gap-1.5 bg-[#ECEFE7] dark:bg-[#272B26] p-1 rounded-2xl">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'listings'}
+              onClick={() => setActiveTab('listings')}
+              className={`min-h-[40px] rounded-xl text-xs font-bold transition-all ${
+                activeTab === 'listings'
+                  ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#005223] dark:text-[#8ED799] shadow-xs'
+                  : 'text-[#404940] dark:text-[#BFC9BD]'
+              }`}
+            >
+              My Listings ({products.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'orders'}
+              onClick={() => setActiveTab('orders')}
+              className={`min-h-[40px] rounded-xl text-xs font-bold transition-all ${
+                activeTab === 'orders'
+                  ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#005223] dark:text-[#8ED799] shadow-xs'
+                  : 'text-[#404940] dark:text-[#BFC9BD]'
+              }`}
+            >
+              Active Orders ({orders.filter(o => o.status !== 'Delivered').length})
+            </button>
+          </div>
         </div>
-      </header>
+      </div>
 
       <main className="p-4 space-y-4">
         {activeTab === 'listings' && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-            <button 
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3.5">
+            <button
+              type="button"
               onClick={() => {
                 setEditingProduct(null);
                 setNewProduct({
@@ -206,17 +225,17 @@ export function D2CScreen() {
                 });
                 setShowAddModal(true);
               }}
-              className="w-full bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 border-dashed rounded-xl p-4 flex items-center justify-center space-x-2 font-bold transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
+              className="w-full min-h-[48px] bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:text-[#003916] text-white rounded-2xl flex items-center justify-center gap-2 text-sm font-bold shadow-xs active:scale-[0.99] transition-all"
             >
-              <Plus size={20} />
+              <Plus size={18} />
               <span>Create New Listing</span>
             </button>
 
             {products.length === 0 ? (
-              <div className="text-center py-10 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700">
-                <Store size={40} className="mx-auto text-gray-300 dark:text-gray-600 mb-3" />
-                <h3 className="font-bold text-gray-800 dark:text-gray-200">No products listed</h3>
-                <p className="text-sm text-gray-500 mt-1">Add your first product to sell directly to consumers.</p>
+              <div className="text-center py-12 px-6 bg-[#FFFFFF] dark:bg-[#1C211C] rounded-3xl border border-dashed border-[#BFC9BD] dark:border-[#404940]">
+                <Store size={36} className="mx-auto text-[#404940] dark:text-[#BFC9BD] mb-2.5" />
+                <h3 className="font-display text-base text-[#181D18] dark:text-[#E0E4DC]">No products listed</h3>
+                <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-1">Add your first crop or dairy product to sell directly.</p>
               </div>
             ) : (
               products.map(p => (
@@ -265,58 +284,58 @@ export function D2CScreen() {
               </div>
             ) : (
               orders.map(o => (
-                <div key={o.id} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
-                  <div className="flex justify-between items-start mb-3">
-                    <div>
-                      <div className="text-sm font-bold text-gray-800">{o.buyerName}</div>
-                      <div className="text-xs text-gray-500">{o.deliveryAddress} • {o.buyerPhone}</div>
+                <div key={o.id} className="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-xs border border-gray-100 dark:border-gray-700">
+                  <div className="flex justify-between items-start gap-2 mb-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-gray-900 dark:text-gray-100 truncate">{o.buyerName || 'Customer'}</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400 truncate">{o.deliveryAddress || 'Address N/A'} • {o.buyerPhone || 'N/A'}</div>
                     </div>
-                    <div className={`text-xs px-2 py-1 rounded-lg font-bold flex items-center gap-1
-                      ${o.status === 'Pending' ? 'bg-orange-50 text-orange-600' : 
-                        o.status === 'Accepted' ? 'bg-blue-50 text-blue-600' : 
-                        o.status === 'Dispatched' ? 'bg-purple-50 text-purple-600' : 'bg-emerald-50 text-emerald-600'}`}
+                    <div className={`text-xs px-2 py-1 rounded-lg font-bold flex items-center gap-1 shrink-0
+                      ${o.status === 'Pending' ? 'bg-orange-50 text-orange-600 dark:bg-orange-950/50 dark:text-orange-300' :
+                        o.status === 'Accepted' ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-300' :
+                        o.status === 'Dispatched' ? 'bg-purple-50 text-purple-600 dark:bg-purple-950/50 dark:text-purple-300' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300'}`}
                     >
-                      {o.status === 'Delivered' ? <CheckCircle size={12}/> : <Clock size={12}/>}
-                      {o.status}
+                      {o.status === 'Delivered' ? <CheckCircle size={12} /> : <Clock size={12} />}
+                      {o.status || 'Pending'}
                     </div>
                   </div>
-                  <div className="space-y-2 mb-3 bg-gray-50 p-3 rounded-xl border border-gray-100">
-                    {o.items.map((item: any, i: number) => (
-                      <div key={i} className="flex justify-between text-sm">
-                        <span className="text-gray-800"><span className="font-bold">{item.quantity}x</span> {item.productName}</span>
-                        <span className="font-medium text-gray-600">₹{item.totalAmount}</span>
+                  <div className="space-y-2 mb-3 bg-gray-50 dark:bg-gray-700/50 p-3 rounded-xl border border-gray-100 dark:border-gray-600">
+                    {(o.items || []).map((item: any, i: number) => (
+                      <div key={`${item.productId || item.productName || 'item'}_${i}`} className="flex justify-between gap-2 text-sm">
+                        <span className="text-gray-800 dark:text-gray-200 truncate"><span className="font-bold">{item.quantity}x</span> {item.productName}</span>
+                        <span className="font-medium text-gray-600 dark:text-gray-300 shrink-0">₹{item.totalAmount}</span>
                       </div>
                     ))}
                   </div>
                   <div className="flex justify-between items-center mb-3">
-                    <div className="text-xs text-gray-500 font-bold uppercase tracking-wider">Total</div>
-                    <div className="font-black text-emerald-600">₹{o.totalAmount}</div>
+                    <div className="text-xs text-gray-500 dark:text-gray-400 font-bold uppercase tracking-wider">Total</div>
+                    <div className="font-black text-emerald-600 dark:text-emerald-400">₹{Number(o.totalAmount || 0).toLocaleString('en-IN')}</div>
                   </div>
                   
                   {/* Status Actions */}
-                  <div className="flex gap-2 pt-3 border-t border-gray-100">
+                  <div className="flex gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
                     {o.status === 'Pending' && (
-                      <button onClick={() => updateOrderStatus(o.id, 'Accepted')} className="flex-1 bg-emerald-50 text-emerald-600 font-bold py-2 rounded-lg text-sm transition-colors hover:bg-emerald-100">
+                      <button type="button" onClick={() => updateOrderStatus(o.id, 'Accepted')} className="flex-1 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold py-2.5 rounded-lg text-sm transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/50">
                         Accept Order
                       </button>
                     )}
                     {o.status === 'Accepted' && (
-                      <button onClick={() => updateOrderStatus(o.id, 'Dispatched')} className="flex-1 bg-blue-50 text-blue-600 font-bold py-2 rounded-lg text-sm transition-colors hover:bg-blue-100">
+                      <button type="button" onClick={() => updateOrderStatus(o.id, 'Dispatched')} className="flex-1 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-bold py-2.5 rounded-lg text-sm transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/50">
                         Mark Dispatched
                       </button>
                     )}
                     {o.status === 'Dispatched' && (
-                      <button onClick={() => updateOrderStatus(o.id, 'Delivered')} className="flex-1 bg-purple-50 text-purple-600 font-bold py-2 rounded-lg text-sm transition-colors hover:bg-purple-100">
+                      <button type="button" onClick={() => updateOrderStatus(o.id, 'Delivered')} className="flex-1 bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 font-bold py-2.5 rounded-lg text-sm transition-colors hover:bg-purple-100 dark:hover:bg-purple-900/50">
                         Mark Delivered
                       </button>
                     )}
                     {o.status === 'Delivered' && (!o.paymentStatus || o.paymentStatus !== 'Done') && (
-                      <button onClick={() => handleMarkPaymentDone(o)} className="flex-1 bg-green-50 text-green-600 font-bold py-2 rounded-lg text-sm transition-colors hover:bg-green-100">
+                      <button type="button" onClick={() => handleMarkPaymentDone(o)} className="flex-1 bg-green-50 dark:bg-green-950/50 text-green-700 dark:text-green-300 font-bold py-2.5 rounded-lg text-sm transition-colors hover:bg-green-100 dark:hover:bg-green-900/50">
                         Mark Payment Done
                       </button>
                     )}
                     {o.paymentStatus === 'Done' && (
-                      <div className="flex-1 text-center bg-gray-50 text-gray-500 font-bold py-2 rounded-lg text-sm border border-gray-100">
+                      <div className="flex-1 text-center bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-300 font-bold py-2.5 rounded-lg text-sm border border-gray-100 dark:border-gray-600">
                         Payment Done
                       </div>
                     )}
@@ -330,16 +349,20 @@ export function D2CScreen() {
 
       <AnimatePresence>
         {showAddModal && (
-          <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center bg-black/60 backdrop-blur-sm p-4">
-            <motion.div 
+          <div onClick={() => setShowAddModal(false)} className="fixed inset-0 z-50 flex items-end justify-center sm:items-center bg-black/60 backdrop-blur-sm p-4">
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="d2c-modal-title"
+              onClick={(e) => e.stopPropagation()}
               initial={{ opacity: 0, y: 100 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 100 }}
               className="bg-white dark:bg-gray-800 w-full max-w-md rounded-3xl overflow-hidden shadow-xl"
             >
               <div className="flex justify-between items-center p-4 border-b border-gray-100 dark:border-gray-700">
-                <h3 className="font-bold text-lg text-gray-800 dark:text-white">{editingProduct ? 'Edit Listing' : 'New Listing'}</h3>
-                <button onClick={() => setShowAddModal(false)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full text-gray-500 hover:text-gray-800 dark:hover:text-white">
+                <h3 id="d2c-modal-title" className="font-bold text-lg text-gray-900 dark:text-white">{editingProduct ? 'Edit Listing' : 'New Listing'}</h3>
+                <button type="button" aria-label="Close modal" onClick={() => setShowAddModal(false)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full text-gray-500 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white">
                   <X size={20} />
                 </button>
               </div>

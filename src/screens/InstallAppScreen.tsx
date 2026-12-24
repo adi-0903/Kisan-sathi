@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { 
-  ChevronLeft, Smartphone, Download, Check, Sparkles, AlertCircle, 
-  HelpCircle, Monitor, Chrome, Info, Star, ShieldCheck, Zap, WifiOff, BellRing, Apple
+  Smartphone, Download, Sparkles, Info, Star, ShieldCheck, Zap, WifiOff, BellRing, Monitor, Chrome, Apple
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { AmbientParticles, Tilt3DCard } from '../components/Motion3D';
 
 export function InstallAppScreen() {
   const navigate = useNavigate();
@@ -98,140 +99,148 @@ export function InstallAppScreen() {
   const currentSteps = platform === 'ios' ? stepsIOS : platform === 'desktop' ? stepsDesktop : stepsAndroid;
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#062416] via-slate-50 to-slate-50 dark:from-[#062416] dark:via-gray-950 dark:to-gray-950 pb-24 text-gray-800 dark:text-gray-100">
-      {/* Top Header */}
-      <div className="sticky top-0 z-30 bg-white/80 dark:bg-gray-950/80 backdrop-blur-md border-b border-gray-100 dark:border-gray-900 px-4 py-3.5 flex items-center justify-between">
-        <button 
-          onClick={() => navigate('/profile')} 
-          className="p-1 px-2.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 flex items-center text-xs font-bold"
-        >
-          <ChevronLeft size={16} className="mr-0.5" /> Back
-        </button>
-        <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-          <Smartphone size={14} className="animate-bounce" /> INSTANT APP CONFIGURATOR
-        </span>
-      </div>
+    <div className="min-h-screen bg-[#F7FAF3] dark:bg-[#101410] pb-24 text-[#181D18] dark:text-[#E0E4DC]">
+      <ScreenHeader
+        title="Install Kisan Saathi"
+        subtitle="Save as a fast offline app"
+        onBack={() => navigate('/profile')}
+        rightSlot={
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#236B38]/10 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799] text-[10px] font-bold uppercase tracking-wider">
+            <Smartphone size={12} /> PWA
+          </span>
+        }
+      />
 
-      <div className="p-5 max-w-md mx-auto space-y-6">
-        {/* App Splash Icon Card */}
-        <div className="bg-gradient-to-b from-white/10 to-transparent p-6 rounded-3xl text-center space-y-4">
-          <motion.div 
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="w-24 h-24 mx-auto flex items-center justify-center"
-          >
-            <img 
-              src="/images/logo.png" 
-              alt="Kisan Saathi Icon" 
-              className="w-full h-full object-contain drop-shadow-[0_6px_18px_rgba(253,224,71,0.3)]"
-              referrerPolicy="no-referrer"
-            />
-          </motion.div>
-          
-          <div className="space-y-1">
-            <h1 className="text-2xl font-black text-white dark:text-white leading-tight">Run as Native App</h1>
-            <p className="text-xs text-green-200/80 leading-relaxed max-w-[280px] mx-auto">
-              Get the full, premium full-screen experience with immediate home screen launch.
+      <div className="p-4 max-w-md mx-auto space-y-5">
+        {/* 3D Aurora Hero App Card */}
+        <Tilt3DCard maxTilt={8} className="relative overflow-hidden rounded-3xl ks-aurora-hero p-6 text-center text-white border border-[#FEB64D]/30 shadow-[0_20px_40px_-14px_rgba(0,57,22,0.55)]">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 ks-dot-grid opacity-50" />
+          <AmbientParticles count={10} />
+          <div className="relative z-10">
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="w-22 h-22 mx-auto mb-3 ks-glass rounded-2xl p-3 flex items-center justify-center ks-float-slow"
+            >
+              <img
+                src="/images/logo.png"
+                alt="Kisan Saathi Icon"
+                className="w-full h-full object-contain drop-shadow-[0_6px_16px_rgba(254,182,77,0.45)]"
+                referrerPolicy="no-referrer"
+              />
+            </motion.div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEB64D]/20 border border-[#FEB64D]/40 text-[#FEB64D] text-[10px] font-bold uppercase tracking-wider mb-2 ks-shimmer">
+              <Sparkles size={11} /> Zero Storage Hassle
+            </span>
+            <h2 className="font-display text-2xl leading-tight">Run as a Native App</h2>
+            <p className="text-xs text-[#E0E4DC]/90 leading-relaxed max-w-[280px] mx-auto mt-1.5">
+              Instant launch from your home screen with offline crop logs, mandi rates, and weather alerts.
             </p>
           </div>
-        </div>
+        </Tilt3DCard>
 
         {/* Dynamic Native Prompt Button */}
         <AnimatePresence mode="wait">
           {canInstall ? (
             <motion.div
-              initial={{ opacity: 0, y: 15 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl text-center space-y-3"
+              exit={{ opacity: 0, y: -12 }}
+              className="bg-[#FFFFFF] dark:bg-[#1C211C] border-2 border-[#005223]/30 dark:border-[#8ED799]/40 p-5 rounded-2xl text-center space-y-3"
             >
-              <div className="flex items-center justify-center space-x-1.5 text-emerald-600 dark:text-emerald-400 font-bold text-xs uppercase tracking-wider">
-                <Sparkles size={14} className="animate-spin" />
+              <div className="flex items-center justify-center gap-1.5 text-[#005223] dark:text-[#8ED799] font-bold text-xs uppercase tracking-wider">
+                <Sparkles size={14} />
                 <span>Compatible Browser Detected</span>
               </div>
-              <p className="text-xs text-gray-600 dark:text-gray-300 font-medium">
-                Your browser fully supports 1-Click automatic App Installation! Click the button below to install.
+              <p className="text-xs text-[#404940] dark:text-[#BFC9BD]">
+                Your browser supports 1-click app installation. Tap below to add Kisan Saathi to your device.
               </p>
               <button
+                type="button"
                 onClick={triggerNativeInstall}
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black py-3 rounded-xl flex items-center justify-center space-x-2 shadow-lg active:scale-95 transition-all"
+                className="w-full min-h-[48px] bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:hover:bg-[#77C884] text-white dark:text-[#003916] text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all"
               >
-                <Download size={16} />
+                <Download size={18} />
                 <span>Install Kisan Saathi Now</span>
               </button>
             </motion.div>
           ) : (
             <motion.div
-              initial={{ opacity: 0, y: 15 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 p-4 rounded-2xl flex items-start space-x-3 shadow-sm"
+              className="bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD]/80 dark:border-[#404940] p-4 rounded-2xl flex items-start gap-3"
             >
-              <div className="bg-emerald-500/10 p-2 rounded-xl text-emerald-600 dark:text-emerald-400">
-                <Info size={16} className="animate-pulse" />
+              <div className="w-9 h-9 rounded-xl bg-[#236B38]/10 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799] flex items-center justify-center shrink-0">
+                <Info size={18} />
               </div>
-              <div className="text-left space-y-1">
-                <h3 className="text-xs font-black uppercase text-gray-400 tracking-wider">Manual Setup Guidelines</h3>
-                <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed font-medium">
-                  If you don't see an automatic popup, simply follow the easy standard manual browser setup directions displayed below.
+              <div className="space-y-0.5">
+                <h3 className="text-xs font-bold uppercase text-[#835400] dark:text-[#FEB64D] tracking-wider">Manual Setup Guide</h3>
+                <p className="text-xs text-[#404940] dark:text-[#BFC9BD] leading-relaxed">
+                  Follow the 3 quick browser steps below to pin Kisan Saathi right on your home screen.
                 </p>
               </div>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Key Benefits Grid */}
-        <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-3xl p-5 shadow-sm space-y-4">
-          <h3 className="text-xs font-black uppercase text-gray-400 tracking-wider flex items-center">
-            <Star size={14} className="mr-1.5 text-amber-500" /> App Mode Advantages
+        {/* Key Benefits */}
+        <section className="bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD]/80 dark:border-[#404940] rounded-2xl p-4 space-y-3">
+          <h3 className="text-xs font-bold uppercase text-[#404940] dark:text-[#BFC9BD] tracking-wider flex items-center gap-1.5">
+            <Star size={14} className="text-[#C4841D] dark:text-[#FEB64D]" /> App Mode Advantages
           </h3>
 
-          <div className="grid grid-cols-1 gap-3 text-xs">
-            <div className="flex items-center space-x-3 p-2.5 bg-gray-50 dark:bg-gray-800/50 rounded-xl">
-              <div className="p-1.5 bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 rounded-lg">
-                <Zap size={14} />
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-3 p-3 bg-[#F1F5ED] dark:bg-[#272B26] rounded-xl">
+              <div className="w-9 h-9 rounded-xl bg-[#005223]/10 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799] flex items-center justify-center shrink-0">
+                <Zap size={16} />
               </div>
               <div>
-                <p className="font-bold">Lightning Fast Launch</p>
-                <p className="text-[10px] text-gray-500 dark:text-gray-400">Launches instantly from your phone dashboard bypassing URLs.</p>
+                <p className="text-sm font-semibold text-[#181D18] dark:text-[#E0E4DC]">Lightning Fast Launch</p>
+                <p className="text-xs text-[#404940] dark:text-[#BFC9BD]">Opens full-screen directly from your home screen.</p>
               </div>
             </div>
 
-            <div className="flex items-center space-x-3 p-2.5 bg-gray-50 dark:bg-gray-800/50 rounded-xl">
-              <div className="p-1.5 bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400 rounded-lg">
-                <WifiOff size={14} />
+            <div className="flex items-center gap-3 p-3 bg-[#F1F5ED] dark:bg-[#272B26] rounded-xl">
+              <div className="w-9 h-9 rounded-xl bg-[#C4841D]/15 dark:bg-[#FEB64D]/15 text-[#835400] dark:text-[#FEB64D] flex items-center justify-center shrink-0">
+                <WifiOff size={16} />
               </div>
               <div>
-                <p className="font-bold">Offline Resilience</p>
-                <p className="text-[10px] text-gray-500 dark:text-gray-400">Check logged crops, dairy status, and local data without internet.</p>
+                <p className="text-sm font-semibold text-[#181D18] dark:text-[#E0E4DC]">Offline Resilience</p>
+                <p className="text-xs text-[#404940] dark:text-[#BFC9BD]">View saved crops, dairy logs, and tasks with weak signal.</p>
               </div>
             </div>
 
-            <div className="flex items-center space-x-3 p-2.5 bg-gray-50 dark:bg-gray-800/50 rounded-xl">
-              <div className="p-1.5 bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 rounded-lg">
-                <BellRing size={14} />
+            <div className="flex items-center gap-3 p-3 bg-[#F1F5ED] dark:bg-[#272B26] rounded-xl">
+              <div className="w-9 h-9 rounded-xl bg-[#1A73E8]/10 dark:bg-blue-400/15 text-[#1A73E8] dark:text-blue-300 flex items-center justify-center shrink-0">
+                <BellRing size={16} />
               </div>
               <div>
-                <p className="font-bold">Push Notifications</p>
-                <p className="text-[10px] text-gray-500 dark:text-gray-400">Get urgent local advisory, water schedules & mandi updates.</p>
+                <p className="text-sm font-semibold text-[#181D18] dark:text-[#E0E4DC]">Smart Farm Alerts</p>
+                <p className="text-xs text-[#404940] dark:text-[#BFC9BD]">Spray advisories, irrigation reminders & mandi shifts.</p>
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
         {/* Platform Selector */}
-        <div className="flex bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 p-1.5 rounded-2xl justify-between shadow-sm">
+        <div className="grid grid-cols-3 gap-1.5 bg-[#ECEFE7] dark:bg-[#272B26] p-1.5 rounded-2xl border border-[#BFC9BD]/50 dark:border-[#404940]">
           {[
-            { id: 'android', label: 'Android / Chrome', icon: <Chrome size={14} /> },
-            { id: 'ios', label: 'Apple / Safari', icon: <Apple size={14} /> },
-            { id: 'desktop', label: 'PC / Desktop', icon: <Monitor size={14} /> }
+            { id: 'android', label: 'Android', icon: <Chrome size={14} /> },
+            { id: 'ios', label: 'iPhone', icon: <Apple size={14} /> },
+            { id: 'desktop', label: 'Desktop', icon: <Monitor size={14} /> }
           ].map((item) => (
             <button
               key={item.id}
+              type="button"
               onClick={() => {
-                setPlatform(item.id as any);
+                setPlatform(item.id as 'android' | 'ios' | 'desktop');
                 setActiveStep(0);
               }}
-              className={`flex-1 py-2 rounded-xl text-[11px] font-black flex items-center justify-center space-x-1 transition-all ${platform === item.id ? 'bg-[#062416] text-white' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+              className={`min-h-[40px] px-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap ${
+                platform === item.id
+                  ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#005223] dark:text-[#8ED799] shadow-sm'
+                  : 'text-[#404940] dark:text-[#BFC9BD] hover:text-[#181D18] dark:hover:text-[#E0E4DC]'
+              }`}
             >
               {item.icon}
               <span>{item.label}</span>
@@ -240,37 +249,52 @@ export function InstallAppScreen() {
         </div>
 
         {/* Step-by-Step Installation Cards */}
-        <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-3xl p-5 shadow-sm space-y-4">
-          <div className="flex justify-between items-center">
-            <h3 className="text-xs font-black uppercase text-gray-400 tracking-wider">
-              {platform === 'ios' ? 'Safari Safari Steps' : platform === 'desktop' ? 'PC Installation Steps' : 'Android Chrome Steps'}
+        <section className="bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD]/80 dark:border-[#404940] rounded-2xl p-4 space-y-3">
+          <div className="flex justify-between items-center gap-2">
+            <h3 className="text-xs font-bold uppercase text-[#404940] dark:text-[#BFC9BD] tracking-wider">
+              {platform === 'ios' ? 'Safari Steps' : platform === 'desktop' ? 'Desktop Steps' : 'Android Chrome Steps'}
             </h3>
-            <span className="text-[10px] bg-emerald-500/10 text-emerald-600 px-2.5 py-0.5 rounded-full font-bold">PWA Standard</span>
+            <span className="text-[10px] bg-[#236B38]/10 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799] px-2.5 py-0.5 rounded-full font-bold whitespace-nowrap">
+              PWA Standard
+            </span>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-2.5">
             {currentSteps.map((step, idx) => (
-              <div 
-                key={idx} 
-                className={`flex space-x-4 items-start p-3.5 rounded-2xl transition-all ${idx === activeStep ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/20 shadow-sm' : 'border border-transparent'}`}
+              <button
+                key={idx}
+                type="button"
                 onClick={() => setActiveStep(idx)}
+                className={`w-full flex gap-3.5 items-start p-3.5 rounded-xl text-left transition-all border ${
+                  idx === activeStep
+                    ? 'bg-[#F1F5ED] dark:bg-[#272B26] border-[#005223]/30 dark:border-[#8ED799]/40'
+                    : 'bg-transparent border-transparent hover:bg-[#F7FAF3] dark:hover:bg-[#181D18]'
+                }`}
               >
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${idx === activeStep ? 'bg-[#062416] text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-400'}`}>
+                <div
+                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold font-tabular shrink-0 ${
+                    idx === activeStep
+                      ? 'bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916]'
+                      : 'bg-[#ECEFE7] dark:bg-[#272B26] text-[#404940] dark:text-[#BFC9BD]'
+                  }`}
+                >
                   {idx + 1}
                 </div>
-                <div className="text-left space-y-1">
-                  <h4 className="text-xs font-black text-gray-800 dark:text-gray-100">{step.title}</h4>
-                  <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-relaxed font-medium">{step.desc}</p>
+                <div className="space-y-0.5">
+                  <h4 className="text-sm font-semibold text-[#181D18] dark:text-[#E0E4DC]">{step.title}</h4>
+                  <p className="text-xs text-[#404940] dark:text-[#BFC9BD] leading-relaxed">{step.desc}</p>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
-        </div>
+        </section>
 
-        {/* Security Certificate Indicator */}
-        <div className="bg-gradient-to-r from-[#041a10] to-[#0d3823] text-green-300 p-4 rounded-3xl text-center flex items-center justify-center space-x-2 border border-emerald-900/40">
-          <ShieldCheck size={18} className="text-emerald-400 animate-pulse" />
-          <span className="text-[10px] font-black uppercase tracking-wider">100% Safe, Secure & Lightweight (No permissions, ads or spam)</span>
+        {/* Security Assurance */}
+        <div className="bg-[#003916] text-[#9FE9A9] p-4 rounded-2xl flex items-center justify-center gap-2.5 border border-[#236B38]">
+          <ShieldCheck size={18} className="shrink-0 text-[#8ED799]" />
+          <span className="text-[11px] font-semibold tracking-wide text-center">
+            Safe, lightweight & ad-free — no app store download required
+          </span>
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ShoppingCart, Search, Filter, Plus as PlusIcon, CheckCircle, Package, Leaf, Bug, Wheat, Star, ChevronLeft, Sprout, TestTube, MapPin, X } from 'lucide-react';
+import { ScreenHeader } from '../components/ScreenHeader';
+import { ShoppingCart, Search, Plus as PlusIcon, CheckCircle, AlertCircle, Package, Leaf, Bug, Wheat, MapPin } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../lib/AuthContext';
@@ -13,10 +14,8 @@ interface Product {
   name: string;
   category: Category;
   price: number;
-  rating: number;
-  reviews: number;
-  icon: React.ReactNode;
   unit: string;
+  quantity?: number;
   image?: string;
   supplierId?: string;
 }
@@ -32,8 +31,21 @@ export function ShopScreen() {
   const [showCheckout, setShowCheckout] = useState(false);
   const [address, setAddress] = useState(user?.village || '');
   const [phone, setPhone] = useState(user?.phone || '');
-  const [notification, setNotification] = useState<string | null>(null);
-  const timeoutRef = React.useRef<NodeJS.Timeout>();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [notification, setNotification] = useState<{ message: string; isError?: boolean } | null>(null);
+  const timeoutRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    if (user?.village && !address) setAddress(user.village);
+    if (user?.phone && !phone) setPhone(user.phone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.village, user?.phone]);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
+  }, []);
 
   const [products, setProducts] = useState<Product[]>([]);
 
@@ -53,17 +65,32 @@ export function ShopScreen() {
     return matchesCategory && matchesSearch;
   });
 
-  const showToast = (msg: string) => {
-    setNotification(msg);
+  const showToast = (message: string, isError = false) => {
+    setNotification({ message, isError });
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     timeoutRef.current = setTimeout(() => setNotification(null), 3000);
+  };
+
+  const renderCategoryIcon = (category: Category, size = 36) => {
+    if (category === 'Fertilizers') return <Package size={size} className="text-emerald-600" aria-hidden="true" />;
+    if (category === 'Seeds') return <Leaf size={size} className="text-green-500" aria-hidden="true" />;
+    if (category === 'Pesticides') return <Bug size={size} className="text-red-500" aria-hidden="true" />;
+    return <Wheat size={size} className="text-yellow-600" aria-hidden="true" />;
   };
 
   const addToCart = (product: Product) => {
     const existing = cart.find(item => item.product.id === product.id);
     if (existing) {
+      if (product.quantity !== undefined && existing.quantity >= product.quantity) {
+        showToast(`Only ${product.quantity} ${product.unit} available.`, true);
+        return;
+      }
       setCart(cart.map(item => item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item));
     } else {
+      if (product.quantity !== undefined && product.quantity <= 0) {
+        showToast('Out of stock.', true);
+        return;
+      }
       setCart([...cart, { product, quantity: 1 }]);
     }
     showToast(`Added ${product.name} to cart`);
@@ -82,15 +109,17 @@ export function ShopScreen() {
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const placeOrder = async () => {
+    if (isSubmitting) return;
     if (cart.length === 0) {
-      showToast('Cart is empty.');
+      showToast('Cart is empty.', true);
       return;
     }
-    if (!address || !phone) {
-      showToast('Please provide a delivery address and phone number.');
+    if (!address.trim() || !phone.trim()) {
+      showToast('Please provide a delivery address and phone number.', true);
       return;
     }
     if (!user) return;
+    setIsSubmitting(true);
     
     try {
       // Group cart items by supplier
@@ -146,90 +175,101 @@ export function ShopScreen() {
       showToast('Order placed successfully! Check your orders.');
     } catch (error) {
       console.error(error);
-      showToast('Failed to place order.');
+      showToast('Failed to place order. Please try again.', true);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50 dark:bg-gray-900 pb-32">
+    <div className="flex flex-col min-h-screen bg-[#F7FAF3] dark:bg-[#101410] pb-24">
       <AnimatePresence>
         {notification && (
-          <motion.div 
+          <motion.div
             key="toast-notification"
+            role={notification.isError ? 'alert' : 'status'}
+            aria-live="polite"
             initial={{ opacity: 0, y: -50 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9 }}
-            className="fixed top-4 left-4 right-4 z-50 max-w-sm mx-auto"
+            className="fixed top-4 left-4 right-4 z-[70] max-w-sm mx-auto"
           >
-            <div className="p-4 rounded-xl shadow-lg border text-sm font-bold flex items-center space-x-2 bg-emerald-50 text-emerald-800 border-emerald-100">
-              <CheckCircle size={18} className="text-emerald-600" />
-              <span>{notification}</span>
+            <div className={`p-4 rounded-2xl shadow-lg border text-sm font-semibold flex items-center gap-2 ${
+              notification.isError
+                ? 'bg-red-50 text-[#BA1A1A] border-red-200 dark:bg-red-950/95 dark:text-red-300 dark:border-red-900'
+                : 'bg-[#FFFFFF] text-[#005223] border-[#005223]/30 dark:bg-[#1C211C] dark:text-[#8ED799] dark:border-[#8ED799]/40'
+            }`}>
+              {notification.isError ? <AlertCircle size={18} className="shrink-0" /> : <CheckCircle size={18} className="shrink-0" />}
+              <span>{notification.message}</span>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <header className="bg-white dark:bg-gray-800 px-5 pt-12 pb-4 shadow-sm z-10 sticky top-0">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center space-x-3">
-            <button 
-              onClick={() => navigate(-1)} 
-              className="text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 p-2 rounded-full transition-colors"
-            >
-              <ChevronLeft size={24} />
-            </button>
-            <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">{t('shop_title', 'Agri Input Store')}</h1>
-          </div>
-          <div className="flex items-center space-x-1">
-            <button 
-              onClick={() => navigate('/agri-orders')}
-              className="p-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors"
-            >
-              <Package size={24} />
-            </button>
-            <button 
-              onClick={() => { if (cartCount > 0) setShowCheckout(true); }}
-              className="relative p-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors"
-            >
-            <ShoppingCart size={24} />
-            {cartCount > 0 && (
-              <span className="absolute top-0 right-0 bg-secondary text-white text-xs font-bold w-5 h-5 flex items-center justify-center rounded-full border-2 border-white dark:border-gray-800">
-                {cartCount}
-              </span>
-            )}
-            </button>
-          </div>
-        </div>
+      <div className="bg-[#F7FAF3]/95 dark:bg-[#101410]/95 backdrop-blur-md sticky top-0 z-30 border-b border-[#BFC9BD]/70 dark:border-[#404940]">
+        <ScreenHeader
+          title={t('shop_title', 'Agri Input Store')}
+          subtitle="Seeds, fertilizers & bio-inputs"
+          onBack={() => navigate(-1)}
+          sticky={false}
+          className="border-b-0 bg-transparent dark:bg-transparent backdrop-blur-none"
+          rightSlot={
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="View my agri orders"
+                onClick={() => navigate('/agri-orders')}
+                className="w-10 h-10 rounded-full bg-[#F1F5ED] dark:bg-[#1C211C] border border-[#BFC9BD]/80 dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] flex items-center justify-center"
+              >
+                <Package size={18} />
+              </button>
+              <button
+                type="button"
+                aria-label={`Open cart (${cartCount} items)`}
+                onClick={() => { if (cartCount > 0) setShowCheckout(true); }}
+                className="relative w-10 h-10 rounded-full bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] flex items-center justify-center"
+              >
+                <ShoppingCart size={18} />
+                {cartCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-[#C4841D] text-white text-[10px] font-bold font-tabular min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full border-2 border-[#F7FAF3] dark:border-[#101410]">
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            </div>
+          }
+        />
 
-        <div className="relative mb-4">
-          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-            <Search size={18} className="text-gray-400" />
+        <div className="px-4 pb-3.5 space-y-3">
+          <div className="relative">
+            <Search size={18} className="absolute left-3.5 top-3.5 text-[#404940] dark:text-[#BFC9BD] pointer-events-none" />
+            <input
+              type="text"
+              className="block w-full min-h-[46px] pl-10 pr-4 bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD] dark:border-[#404940] rounded-xl text-sm text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/70 focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] focus:outline-none"
+              placeholder="Search seeds, fertilizers..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
           </div>
-          <input
-            type="text"
-            className="block w-full pl-11 pr-4 py-3 bg-gray-100 dark:bg-gray-700 border-0 rounded-2xl text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:ring-2 focus:ring-primary transition-colors"
-            placeholder="Search seeds, fertilizers..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
 
-        <div className="flex space-x-2 overflow-x-auto scrollbar-hide pb-2">
-          {(['All', 'Seeds', 'Fertilizers', 'Pesticides', 'Feed'] as Category[]).map(category => (
-            <button
-              key={category}
-              onClick={() => setActiveCategory(category)}
-              className={`px-5 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-all ${
-                activeCategory === category
-                  ? 'bg-primary text-white shadow-md shadow-primary/20 scale-105'
-                  : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-              }`}
-            >
-              {category}
-            </button>
-          ))}
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            {(['All', 'Seeds', 'Fertilizers', 'Pesticides', 'Feed'] as Category[]).map(category => (
+              <button
+                type="button"
+                key={category}
+                onClick={() => setActiveCategory(category)}
+                className={`min-h-[36px] px-4 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+                  activeCategory === category
+                    ? 'bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916]'
+                    : 'bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD]/80 dark:border-[#404940] text-[#404940] dark:text-[#BFC9BD]'
+                }`}
+              >
+                {category}
+              </button>
+            ))}
+          </div>
         </div>
-      </header>
+      </div>
 
       <div className="flex-1 p-5">
         <div className="grid grid-cols-2 gap-4">
@@ -241,29 +281,30 @@ export function ShopScreen() {
               transition={{ delay: index * 0.05 }}
               className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow flex flex-col"
             >
-              <div className="bg-gray-100 dark:bg-gray-700/50 h-32 flex items-center justify-center p-4">
-                {p.image ? <img src={p.image} className="h-full w-full object-cover" /> : p.icon}
+              <div className="bg-gray-100 dark:bg-gray-700/50 h-32 flex items-center justify-center overflow-hidden">
+                {p.image ? (
+                  <img src={p.image} alt={p.name} className="h-full w-full object-cover" />
+                ) : (
+                  renderCategoryIcon(p.category, 36)
+                )}
               </div>
-              <div className="p-4 flex-1 flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-primary mb-1">
+              <div className="p-3.5 flex-1 flex flex-col">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-primary dark:text-primary-light mb-1">
                   {p.category}
                 </span>
-                <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-tight mb-2 flex-1">
+                <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100 leading-tight mb-2 flex-1">
                   {p.name}
                 </h3>
-                <div className="flex items-center gap-1 mb-2">
-                  <span className="text-yellow-500 flex items-center text-xs font-bold">
-                    ★ {p.rating || 'New'}
-                  </span>
-                  {p.reviews > 0 && <span className="text-[10px] text-gray-400">({p.reviews})</span>}
-                </div>
                 <div className="flex items-center justify-between mt-auto">
-                  <span className="font-bold text-gray-900 dark:text-white">
+                  <span className="font-bold text-gray-900 dark:text-white text-sm">
                     ₹{p.price}
+                    <span className="text-[10px] font-normal text-gray-500 dark:text-gray-400">/{p.unit}</span>
                   </span>
-                  <button 
+                  <button
+                    type="button"
+                    aria-label={`Add ${p.name} to cart`}
                     onClick={(e) => { e.preventDefault(); e.stopPropagation(); addToCart(p); }}
-                    className="p-2 bg-primary/10 hover:bg-primary text-primary hover:text-white rounded-xl transition-colors"
+                    className="p-2 bg-primary/10 dark:bg-primary/20 hover:bg-primary text-primary dark:text-primary-light hover:text-white rounded-xl transition-colors"
                   >
                     <PlusIcon size={18} />
                   </button>
@@ -302,11 +343,18 @@ export function ShopScreen() {
       )}
 
       {showCheckout && (
-        <div className="fixed inset-0 z-[60] bg-black/60 flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-sm">
-          <motion.div 
+        <div
+          onClick={() => setShowCheckout(false)}
+          className="fixed inset-0 z-[60] bg-black/60 flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-sm"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Checkout Cart"
+            onClick={(e) => e.stopPropagation()}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
-            className="bg-white dark:bg-gray-800 w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 pb-8 overflow-y-auto max-h-[90vh] shadow-2xl relative border-t-4 border-primary"
+            className="bg-white dark:bg-gray-800 w-full max-w-md rounded-t-[32px] sm:rounded-3xl p-5 safe-area-bottom overflow-y-auto max-h-[90vh] shadow-2xl relative border-t-4 border-primary"
           >
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-lg font-black text-gray-800 dark:text-white">Checkout Cart</h2>
@@ -369,11 +417,13 @@ export function ShopScreen() {
               </div>
             </div>
 
-            <button 
+            <button
+              type="button"
+              disabled={isSubmitting}
               onClick={placeOrder}
-              className="w-full bg-primary hover:bg-primary-dark text-white font-black rounded-2xl py-4 flex items-center justify-center gap-2 hover:shadow-lg transition-all"
+              className="w-full bg-primary hover:bg-primary-dark disabled:opacity-60 text-primary-foreground font-black rounded-2xl py-4 flex items-center justify-center gap-2 hover:shadow-lg transition-all"
             >
-              Confirm Purchase • ₹{cartTotal}
+              {isSubmitting ? 'Placing Order...' : `Confirm Purchase • ₹${cartTotal.toLocaleString('en-IN')}`}
             </button>
           </motion.div>
         </div>

@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
-import { 
-  ChevronLeft, Plus, X, Trash2, Sprout, Pencil, 
-  Droplets, FlaskConical, Shield, Eye, Clipboard, 
-  Calendar, Ruler, CheckCircle, HelpCircle, AlertCircle
+import React, { useState, useEffect } from 'react';
+import { ScreenHeader } from '../components/ScreenHeader';
+import {
+  Plus, X, Trash2, Sprout, Pencil,
+  Droplets, FlaskConical, Shield, Eye, Clipboard,
+  Calendar, CheckCircle
 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useSyncState } from '../lib/store';
+import { getLocalISODate, parseLocalISODate } from '../lib/date';
 import { motion, AnimatePresence } from 'motion/react';
 
 const CATEGORIES = [
@@ -17,15 +19,13 @@ const CATEGORIES = [
   { id: 'other', label: 'Other Work (अन्य कार्य)', icon: '📝', defaultTitle: 'Milestone logged', placeholder: 'e.g. Cleaned drainage channels, set up mulch, etc.' }
 ];
 
-// Utility to parse localized date or raw date back to HTML input YYYY-MM-DD
+// Utility to parse localized date or raw date back to HTML input YYYY-MM-DD (local timezone)
 const toInputDate = (dateStr: string) => {
-  try {
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) {
-      return d.toISOString().split('T')[0];
-    }
-  } catch(e) {}
-  return new Date().toISOString().split('T')[0];
+  const d = parseLocalISODate(dateStr);
+  if (!Number.isNaN(d.getTime())) {
+    return getLocalISODate(d);
+  }
+  return getLocalISODate();
 };
 
 const getActivityCategory = (activity: any) => {
@@ -103,7 +103,19 @@ export function CropLogScreen() {
   const [selectedCategory, setSelectedCategory] = useState('other');
   const [yieldAmount, setYieldAmount] = useState(crop?.yield || '');
 
-  const cropActivities = activities.filter(a => a.cropId === Number(id)).sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  useEffect(() => {
+    if (crop?.yield !== undefined) {
+      setYieldAmount(crop.yield || '');
+    }
+  }, [crop?.yield]);
+
+  const cropActivities = activities
+    .filter(a => a.cropId === Number(id))
+    .sort((a, b) => {
+      const ta = parseLocalISODate(a.rawDate || a.date).getTime();
+      const tb = parseLocalISODate(b.rawDate || b.date).getTime();
+      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+    });
 
   if (!crop) {
     return (
@@ -260,126 +272,138 @@ export function CropLogScreen() {
   };
 
   return (
-    <div className="p-4 bg-gray-50 dark:bg-[#121212] min-h-screen">
-      <header className="flex justify-between items-center mb-6">
-        <div className="flex items-center">
-          <button onClick={() => navigate(-1)} className="mr-3 p-2 rounded-full bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 shadow-sm border border-gray-100 dark:border-gray-700">
-            <ChevronLeft size={20} />
+    <div className="min-h-screen bg-[#F7FAF3] dark:bg-[#101410] pb-24">
+      <ScreenHeader
+        title="Crop Diary"
+        subtitle={`${crop.name}${crop.variety && crop.variety !== 'Standard' ? ` • ${crop.variety}` : ''}`}
+        onBack={() => navigate(-1)}
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => {
+              setEditingActivity(null);
+              setTitle('');
+              setDate(toInputDate(new Date().toISOString()));
+              setDescription('');
+              setSelectedCategory('other');
+              setShowAdd(true);
+            }}
+            className="min-h-[40px] px-3.5 bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:text-[#003916] text-white rounded-full shadow-xs inline-flex items-center gap-1 text-xs font-bold active:scale-95 transition-all"
+            title="Add Timeline Entry"
+          >
+            <Plus size={16} />
+            <span>Log</span>
           </button>
-          <h1 className="text-xl font-bold text-gray-800 dark:text-white">Crop Diary</h1>
-        </div>
-        <button 
-          onClick={() => {
-            setEditingActivity(null);
-            setTitle('');
-            setDate(toInputDate(new Date().toISOString()));
-            setDescription('');
-            setSelectedCategory('other');
-            setShowAdd(true);
-          }}
-          className="bg-primary text-white p-2 rounded-full shadow-md hover:bg-primary-dark transition-colors active:scale-95"
-          title="Add Timeline Entry"
-        >
-          <Plus size={20} />
-        </button>
-      </header>
+        }
+      />
 
+      <div className="p-4 space-y-5">
       {/* Crop Info Card */}
-      <div className="bg-white dark:bg-gray-800 p-5 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 mb-6">
-        <h2 className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-1">Crop</h2>
-        <div className="flex justify-between items-start mb-4">
-          <div className="text-2xl font-bold text-primary">{crop.name} {crop.variety !== 'Standard' && crop.variety}</div>
-          <div className="flex items-center space-x-2">
-            <button 
-              onClick={handleOpenEditCrop} 
-              className="p-2 text-primary bg-primary/10 rounded-full hover:bg-primary/20 transition"
+      <div className="bg-[#FFFFFF] dark:bg-[#1C211C] p-5 rounded-2xl border border-[#BFC9BD]/80 dark:border-[#404940]">
+        <span className="text-[10px] font-bold text-[#005223] dark:text-[#8ED799] uppercase tracking-wider">Active Plot</span>
+        <div className="flex justify-between items-start gap-2 mt-0.5 mb-4">
+          <div className="font-display text-2xl text-[#181D18] dark:text-[#E0E4DC] leading-tight">
+            {crop.name} {crop.variety !== 'Standard' && <span className="text-base text-[#404940] dark:text-[#BFC9BD] font-sans font-semibold">{crop.variety}</span>}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              aria-label="Edit crop details"
+              onClick={handleOpenEditCrop}
+              className="w-10 h-10 text-[#005223] dark:text-[#8ED799] bg-[#236B38]/10 dark:bg-[#8ED799]/15 rounded-full flex items-center justify-center hover:bg-[#236B38]/20 transition"
               title="Edit Crop Details"
             >
-              <Pencil size={18} />
+              <Pencil size={16} />
             </button>
-            <button 
-              onClick={handleDeleteCrop} 
-              className="p-2 text-red-500 bg-red-50 dark:bg-red-900/20 rounded-full hover:bg-red-100 dark:hover:bg-red-900/40 transition"
+            <button
+              type="button"
+              aria-label="Delete crop"
+              onClick={handleDeleteCrop}
+              className="w-10 h-10 text-[#BA1A1A] dark:text-red-400 bg-red-50 dark:bg-red-950/30 rounded-full flex items-center justify-center hover:bg-red-100 transition"
               title="Delete Crop"
             >
-              <Trash2 size={18} />
+              <Trash2 size={16} />
             </button>
-          </div>
-        </div>
-        
-        <div className="grid grid-cols-2 gap-4 mb-4">
-          <div className="bg-gray-50 dark:bg-gray-700/50 p-3 rounded-xl border border-gray-100 dark:border-gray-600">
-            <div className="text-[10px] text-gray-500 dark:text-gray-400 font-bold uppercase tracking-wider mb-1">Area</div>
-            <div className="text-sm font-bold text-gray-800 dark:text-gray-200">{crop.area}</div>
-          </div>
-          <div className="bg-gray-50 dark:bg-gray-700/50 p-3 rounded-xl border border-gray-100 dark:border-gray-600">
-            <div className="text-[10px] text-gray-500 dark:text-gray-400 font-bold uppercase tracking-wider mb-1">Sown Date</div>
-            <div className="text-sm font-bold text-gray-800 dark:text-gray-200">{crop.sown}</div>
           </div>
         </div>
 
-        <div className="flex justify-between items-center bg-green-50 dark:bg-green-900/20 p-3 rounded-xl border border-green-100 dark:border-green-800/30">
-          <div>
-            <div className="text-[10px] text-green-600 dark:text-green-400 font-bold uppercase tracking-wider mb-1">Recorded Yield</div>
-            <div className="text-sm font-bold text-green-800 dark:text-green-300">{crop.yield ? `${crop.yield} t/ha` : 'Not recorded'}</div>
+        <div className="grid grid-cols-2 gap-3 mb-3.5">
+          <div className="bg-[#F1F5ED] dark:bg-[#272B26] p-3 rounded-xl">
+            <div className="text-[10px] text-[#404940] dark:text-[#BFC9BD] font-bold uppercase tracking-wider mb-0.5">Area</div>
+            <div className="text-sm font-bold font-tabular text-[#181D18] dark:text-[#E0E4DC]">{crop.area}</div>
           </div>
-          <button onClick={() => setShowHarvest(true)} className="flex items-center text-xs font-bold text-green-700 bg-green-100 dark:bg-green-800 border border-green-200 dark:border-green-700 px-3 py-2 rounded-lg">
-            <Sprout size={14} className="mr-1" /> Log Harvest
+          <div className="bg-[#F1F5ED] dark:bg-[#272B26] p-3 rounded-xl">
+            <div className="text-[10px] text-[#404940] dark:text-[#BFC9BD] font-bold uppercase tracking-wider mb-0.5">Sown Date</div>
+            <div className="text-sm font-bold font-tabular text-[#181D18] dark:text-[#E0E4DC]">{crop.sown}</div>
+          </div>
+        </div>
+
+        <div className="flex justify-between items-center gap-3 bg-[#236B38]/10 dark:bg-[#8ED799]/10 p-3.5 rounded-xl border border-[#005223]/20 dark:border-[#8ED799]/25">
+          <div>
+            <div className="text-[10px] text-[#005223] dark:text-[#8ED799] font-bold uppercase tracking-wider mb-0.5">Recorded Yield</div>
+            <div className="text-sm font-bold font-tabular text-[#181D18] dark:text-[#E0E4DC]">{crop.yield ? `${crop.yield} t/ha` : 'Not recorded'}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowHarvest(true)}
+            className="min-h-[40px] flex items-center gap-1.5 text-xs font-bold text-white dark:text-[#003916] bg-[#005223] dark:bg-[#8ED799] px-3.5 rounded-xl active:scale-95 transition-transform"
+          >
+            <Sprout size={14} aria-hidden="true" /> Log Harvest
           </button>
         </div>
       </div>
 
-      <h3 className="text-sm font-bold text-gray-500 dark:text-gray-400 tracking-wider uppercase mb-3">Activity Timeline</h3>
-      
+      <h3 className="text-[11px] font-bold text-[#404940] dark:text-[#BFC9BD] tracking-wider uppercase px-1">Activity Timeline</h3>
+
       {cropActivities.length === 0 ? (
-        <div className="text-center text-gray-500 text-sm py-12 bg-white dark:bg-gray-800 rounded-2xl p-6 border border-gray-100 dark:border-gray-700">
-          <Clipboard className="mx-auto text-gray-300 dark:text-gray-600 mb-2" size={40} />
-          <p className="font-medium text-gray-600 dark:text-gray-300">No activities recorded yet.</p>
-          <p className="text-xs text-gray-400 mt-1">Tap the plus (+) button to log fertilizers, irrigation, sprayings, and other events!</p>
+        <div className="text-center py-12 px-6 bg-[#FFFFFF] dark:bg-[#1C211C] rounded-3xl border border-dashed border-[#BFC9BD] dark:border-[#404940]">
+          <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-[#236B38]/10 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799] flex items-center justify-center">
+            <Clipboard size={24} />
+          </div>
+          <p className="font-display text-base text-[#181D18] dark:text-[#E0E4DC]">No activities logged yet</p>
+          <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-1">Tap Log to record irrigation, fertilizer, sprays, and harvest milestones.</p>
         </div>
       ) : (
-        <div className="relative pl-4 space-y-6 before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-gray-300 dark:before:via-gray-600 before:to-transparent">
+        <div className="relative pl-4 space-y-4 before:absolute before:inset-0 before:ml-5 before:-translate-x-px before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-[#BFC9BD] dark:before:via-[#404940] before:to-transparent">
           {cropActivities.map((activity, i) => {
             const cat = getActivityCategory(activity);
             return (
-              <div key={activity.id} className="relative flex items-start justify-between md:justify-normal md:odd:flex-row-reverse group is-active">
-                <div className={`flex items-center justify-center w-6 h-6 rounded-full border border-white dark:border-gray-800 shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 mt-4 ${i === 0 ? 'bg-primary' : 'bg-gray-400 dark:bg-gray-600'}`}>
-                  <div className="w-2 h-2 rounded-full bg-white"></div>
+              <div key={activity.id} className="relative flex items-start justify-between group">
+                <div className={`flex items-center justify-center w-6 h-6 rounded-full border-2 border-[#F7FAF3] dark:border-[#101410] shadow-xs shrink-0 mt-4 ${i === 0 ? 'bg-[#005223] dark:bg-[#8ED799]' : 'bg-[#BFC9BD] dark:bg-[#404940]'}`}>
+                  <div className="w-2 h-2 rounded-full bg-white dark:bg-[#003916]"></div>
                 </div>
-                <div className={`w-[calc(100%-2.5rem)] md:w-[calc(50%-2.5rem)] p-4 rounded-xl border ${getCategoryBg(cat)} bg-white dark:bg-gray-800 shadow-sm relative transition-all hover:shadow-md`}>
-                  
-                  {/* Category Indicator Badge */}
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold text-gray-400 dark:text-gray-500 flex items-center">
-                      <Calendar size={12} className="mr-1" />
+                <div className={`w-[calc(100%-2.5rem)] p-4 rounded-2xl border ${getCategoryBg(cat)} relative transition-all`}>
+
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-xs font-semibold font-tabular text-[#404940] dark:text-[#BFC9BD] flex items-center gap-1">
+                      <Calendar size={12} />
                       {activity.date}
                     </span>
-                    <div className="flex items-center space-x-1">
-                      <span className="p-1 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center" title={cat}>
-                        {getCategoryIcon(cat)}
-                      </span>
-                    </div>
+                    <span className="w-7 h-7 rounded-full bg-white/80 dark:bg-[#1C211C] flex items-center justify-center border border-[#BFC9BD]/50 dark:border-[#404940]" title={cat}>
+                      {getCategoryIcon(cat)}
+                    </span>
                   </div>
 
-                  <div className="text-sm text-gray-800 dark:text-gray-200 font-bold mb-1">{activity.title}</div>
+                  <div className="text-sm text-[#181D18] dark:text-[#E0E4DC] font-bold mb-1">{activity.title}</div>
                   {activity.description && (
-                    <div className="text-xs text-gray-500 dark:text-gray-400 bg-gray-50/50 dark:bg-gray-900/40 p-2 rounded-lg border border-gray-100/50 dark:border-gray-700/50 mt-1 whitespace-pre-wrap leading-relaxed">
+                    <div className="text-xs text-[#404940] dark:text-[#BFC9BD] bg-white/70 dark:bg-[#101410]/40 p-2.5 rounded-xl border border-[#BFC9BD]/40 dark:border-[#404940]/60 mt-1 whitespace-pre-wrap leading-relaxed">
                       {activity.description}
                     </div>
                   )}
 
-                  {/* Actions Bar for individual timeline entry */}
-                  <div className="flex justify-end space-x-3 mt-3 pt-2 border-t border-gray-100 dark:border-gray-700/50">
-                    <button 
-                      onClick={() => handleEditActivityClick(activity)} 
-                      className="text-xs font-medium text-gray-500 hover:text-primary flex items-center space-x-1 py-1 px-2 rounded hover:bg-gray-50 dark:hover:bg-gray-700/50 transition"
+                  <div className="flex justify-end gap-2 mt-3 pt-2 border-t border-[#BFC9BD]/40 dark:border-[#404940]/60">
+                    <button
+                      type="button"
+                      onClick={() => handleEditActivityClick(activity)}
+                      className="text-xs font-semibold text-[#404940] dark:text-[#BFC9BD] hover:text-[#005223] dark:hover:text-[#8ED799] flex items-center gap-1 py-1.5 px-2.5 rounded-lg hover:bg-white/60 dark:hover:bg-[#1C211C] transition"
                     >
                       <Pencil size={12} />
                       <span>Edit</span>
                     </button>
-                    <button 
-                      onClick={() => handleDeleteActivity(activity.id)} 
-                      className="text-xs font-medium text-gray-500 hover:text-red-500 flex items-center space-x-1 py-1 px-2 rounded hover:bg-red-50 dark:hover:bg-red-950/20 transition"
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteActivity(activity.id)}
+                      className="text-xs font-semibold text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] flex items-center gap-1 py-1.5 px-2.5 rounded-lg hover:bg-red-50/70 dark:hover:bg-red-950/30 transition"
                     >
                       <Trash2 size={12} />
                       <span>Delete</span>
@@ -392,6 +416,7 @@ export function CropLogScreen() {
           })}
         </div>
       )}
+      </div>
 
       {/* Edit Crop Details Modal */}
       <AnimatePresence>

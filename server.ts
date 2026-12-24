@@ -59,6 +59,8 @@ async function startServer() {
     console.error("Database initialization failed:", err);
   }
 
+  const isProduction = process.env.NODE_ENV === "production";
+
   app.set("trust proxy", 1);
 
   app.use(helmet({
@@ -66,9 +68,18 @@ async function startServer() {
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
         imgSrc: ["'self'", "data:", "blob:", "https://*"],
-        connectSrc: ["'self'", "https://api.anthropic.com", "https://generativelanguage.googleapis.com", "https://openweathermap.org", "https://api.openweathermap.org"],
+        connectSrc: [
+          "'self'",
+          "https://api.anthropic.com",
+          "https://generativelanguage.googleapis.com",
+          "https://openweathermap.org",
+          "https://api.openweathermap.org",
+          "https://*.sentry.io",
+          ...(!isProduction ? ["ws://localhost:*", "ws://127.0.0.1:*"] : []),
+        ],
         frameAncestors: ["*"],
       },
     },
@@ -103,8 +114,6 @@ async function startServer() {
       res.status(500).json({ error: error.message || "Failed to query Neon Postgres DB" });
     }
   });
-
-  const isProduction = process.env.NODE_ENV === "production";
 
   if (isProduction) {
     app.use(express.static(path.resolve("./dist")));

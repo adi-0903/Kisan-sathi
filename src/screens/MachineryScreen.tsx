@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
-import { Tractor, MapPin, Search, Calendar, Star, Clock, Filter, CheckCircle2 } from 'lucide-react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ScreenHeader } from '../components/ScreenHeader';
+import { Tractor, MapPin, Search, Star, User } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 
@@ -16,122 +18,134 @@ type Equipment = {
   available: boolean;
 };
 
-const mockEquipment: Equipment[] = [];
+const EQUIPMENT_LIST: Equipment[] = [];
 
 export function MachineryScreen() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
-  
-  const filtered = mockEquipment.filter(eq => 
-    (filter === 'All' || eq.type === filter) &&
-    eq.name.toLowerCase().includes(search.toLowerCase())
+
+  const filtered = EQUIPMENT_LIST.filter(
+    (eq) =>
+      (filter === 'All' || eq.type === filter) &&
+      eq.name.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 pb-24">
-      {/* Header */}
-      <header className="bg-white dark:bg-gray-800 shadow-sm sticky top-0 z-10">
-        <div className="p-4 flex items-center space-x-3 border-b border-gray-100 dark:border-gray-700">
-          <div className="w-10 h-10 bg-secondary/10 text-secondary rounded-xl flex items-center justify-center">
-            <Tractor size={24} />
-          </div>
-          <div>
-            <h1 className="font-bold text-gray-800 dark:text-gray-100 text-lg">{t('machinery_title')}</h1>
-            <p className="text-xs text-gray-500 dark:text-gray-400">Peer-to-Peer Farm Equipment</p>
-          </div>
-        </div>
+    <div className="min-h-screen bg-[#F7FAF3] dark:bg-[#101410] pb-24">
+      <div className="bg-[#F7FAF3]/95 dark:bg-[#101410]/95 backdrop-blur-md sticky top-0 z-30 border-b border-[#BFC9BD]/70 dark:border-[#404940]">
+        <ScreenHeader
+          title={t('machinery_title')}
+          subtitle="Peer-to-peer farm equipment"
+          onBack={() => navigate(-1)}
+          sticky={false}
+          className="border-b-0 bg-transparent dark:bg-transparent backdrop-blur-none"
+        />
 
-        {/* Search & Filter */}
-        <div className="p-4 space-y-3">
+        <div className="px-4 pb-3.5 space-y-3">
           <div className="relative">
-            <Search className="absolute left-3 top-3.5 text-gray-400" size={18} />
-            <input 
-              type="text" 
+            <Search className="absolute left-3.5 top-3.5 text-[#404940] dark:text-[#BFC9BD]" size={18} aria-hidden="true" />
+            <input
+              type="text"
+              aria-label="Search tractors, harvesters, or drones"
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder="Search tractors, harvesters, drones..."
-              className="w-full bg-gray-100 dark:bg-gray-700 border-none rounded-xl pl-10 pr-4 py-3 text-sm focus:ring-2 focus:ring-secondary/50 dark:text-white"
+              className="w-full min-h-[46px] bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD] dark:border-[#404940] rounded-xl pl-10 pr-4 text-sm focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] focus:outline-none text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/70 dark:placeholder:text-[#BFC9BD]/70"
             />
           </div>
-          <div className="flex space-x-2 overflow-x-auto no-scrollbar pb-1">
-            {['All', 'Tractor', 'Harvester', 'Drone', 'Implement'].map(cat => (
-              <button 
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            {['All', 'Tractor', 'Harvester', 'Drone', 'Implement'].map((cat) => (
+              <button
+                type="button"
                 key={cat}
+                aria-pressed={filter === cat}
                 onClick={() => setFilter(cat)}
-                className={`whitespace-nowrap px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${filter === cat ? 'bg-secondary text-white shadow-sm' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}
+                className={`whitespace-nowrap min-h-[36px] px-4 rounded-full text-xs font-bold transition-all ${
+                  filter === cat
+                    ? 'bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916]'
+                    : 'bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD]/80 dark:border-[#404940] text-[#404940] dark:text-[#BFC9BD]'
+                }`}
               >
                 {cat}
               </button>
             ))}
           </div>
         </div>
-      </header>
+      </div>
 
       <main className="p-4 space-y-4">
-        {filtered.map(eq => (
-          <motion.div 
-            key={eq.id}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden flex flex-col"
-          >
-            <div className="h-40 relative">
-              <img src={eq.image} alt={eq.name} className="w-full h-full object-cover" />
-              <div className="absolute top-3 left-3 bg-black/50 backdrop-blur-md text-white text-xs font-bold px-2 py-1 rounded-lg">
-                {eq.type}
-              </div>
-              <div className={`absolute top-3 right-3 text-xs font-bold px-2 py-1 rounded-lg shadow-sm ${eq.available ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'}`}>
-                {eq.available ? 'Available Now' : 'Currently Rented'}
-              </div>
+        {filtered.length === 0 ? (
+          <div className="bg-[#FFFFFF] dark:bg-[#1C211C] border border-dashed border-[#BFC9BD] dark:border-[#404940] rounded-3xl py-14 px-6 text-center">
+            <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-[#FEB64D]/20 text-[#835400] dark:text-[#FEB64D] flex items-center justify-center">
+              <Tractor size={28} aria-hidden="true" />
             </div>
-            
-            <div className="p-4">
-              <div className="flex justify-between items-start mb-2">
-                <h3 className="font-bold text-gray-800 dark:text-gray-100 text-lg leading-tight">{eq.name}</h3>
-                <div className="flex items-center text-sm font-bold text-amber-500 bg-amber-50 dark:bg-amber-900/30 px-2 py-0.5 rounded-lg">
-                  <Star size={14} className="mr-1 fill-amber-500" />
-                  {eq.rating}
+            <h2 className="font-display text-lg text-[#181D18] dark:text-[#E0E4DC]">No machinery listed yet</h2>
+            <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-1 max-w-xs mx-auto">
+              Nearby tractors, harvesters, and drones available for rent will appear here once listed by local owners.
+            </p>
+          </div>
+        ) : (
+          filtered.map((eq) => (
+            <motion.div
+              key={eq.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-[#FFFFFF] dark:bg-[#1C211C] rounded-2xl border border-[#BFC9BD]/80 dark:border-[#404940] overflow-hidden flex flex-col"
+            >
+              <div className="h-40 relative bg-[#ECEFE7] dark:bg-[#272B26]">
+                <img src={eq.image} alt={eq.name} className="w-full h-full object-cover" />
+                <div className="absolute top-3 left-3 bg-[#101410]/70 backdrop-blur-sm text-white text-[11px] font-bold px-2.5 py-1 rounded-full">
+                  {eq.type}
                 </div>
-              </div>
-              
-              <div className="space-y-1 mb-4 text-sm text-gray-500 dark:text-gray-400">
-                <div className="flex items-center">
-                  <MapPin size={14} className="mr-2 opacity-70" />
-                  <span>{eq.location} ({eq.distance})</span>
-                </div>
-                <div className="flex items-center">
-                  <User2 size={14} className="mr-2 opacity-70" />
-                  <span>Owner: {eq.owner}</span>
+                <div
+                  className={`absolute top-3 right-3 text-[11px] font-bold px-2.5 py-1 rounded-full ${
+                    eq.available ? 'bg-[#005223] text-white' : 'bg-[#BA1A1A] text-white'
+                  }`}
+                >
+                  {eq.available ? 'Available' : 'Rented'}
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-4 border-t border-gray-100 dark:border-gray-700">
-                <div>
-                  <span className="text-xl font-bold text-gray-800 dark:text-gray-100">₹{eq.pricePerHour}</span>
-                  <span className="text-secondary font-medium text-sm"> / hr</span>
+              <div className="p-4">
+                <div className="flex justify-between items-start gap-2 mb-2">
+                  <h3 className="font-display text-lg text-[#181D18] dark:text-[#E0E4DC] leading-tight">{eq.name}</h3>
+                  <div className="flex items-center text-xs font-bold font-tabular text-[#835400] dark:text-[#FEB64D] bg-[#FEB64D]/20 px-2 py-0.5 rounded-full shrink-0">
+                    <Star size={12} className="mr-1 fill-current" aria-hidden="true" />
+                    {eq.rating}
+                  </div>
                 </div>
-                <button 
-                  disabled={!eq.available}
-                  className={`px-6 py-2 rounded-xl font-bold text-sm shadow-sm transition-transform ${eq.available ? 'bg-secondary text-white hover:scale-105 active:scale-95' : 'bg-gray-200 dark:bg-gray-700 text-gray-400 cursor-not-allowed'}`}
-                >
-                  {eq.available ? 'Book Now' : 'Unavailable'}
-                </button>
+
+                <div className="space-y-1 mb-4 text-xs text-[#404940] dark:text-[#BFC9BD]">
+                  <div className="flex items-center gap-1.5">
+                    <MapPin size={13} className="text-[#005223] dark:text-[#8ED799]" aria-hidden="true" />
+                    <span>{eq.location} ({eq.distance})</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <User size={13} aria-hidden="true" />
+                    <span>Owner: {eq.owner}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-3.5 border-t border-[#BFC9BD]/50 dark:border-[#404940]">
+                  <div>
+                    <span className="font-display text-xl font-tabular text-[#181D18] dark:text-[#E0E4DC]">₹{eq.pricePerHour.toLocaleString('en-IN')}</span>
+                    <span className="text-[#835400] dark:text-[#FEB64D] font-semibold text-xs"> / hr</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled
+                    className="min-h-[40px] px-5 rounded-xl font-bold text-xs bg-[#ECEFE7] dark:bg-[#272B26] text-[#404940] dark:text-[#BFC9BD] cursor-not-allowed"
+                  >
+                    Booking Soon
+                  </button>
+                </div>
               </div>
-            </div>
-          </motion.div>
-        ))}
+            </motion.div>
+          ))
+        )}
       </main>
     </div>
-  );
-}
-
-// Inline fallback for missing icon
-function User2({ size = 24, className = "" }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <circle cx="12" cy="8" r="5"></circle>
-      <path d="M20 21a8 8 0 0 0-16 0"></path>
-    </svg>
   );
 }

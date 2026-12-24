@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { clear as clearIndexedDb } from 'idb-keyval';
 import { authClient, dbClient } from './dbClient';
 
 export type UserRole = 'consumer' | 'supplier';
@@ -23,8 +24,11 @@ export type PendingVerification = {
   step: 'PHONE' | 'OTP' | 'DETAILS';
   name: string;
   phone: string;
+  email?: string;
   role?: UserRole;
   village?: string;
+  city?: string;
+  pincode?: string;
   state?: string;
   district?: string;
   landSize?: string;
@@ -311,8 +315,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       console.error(e);
     }
     try {
-      const { clear } = await import('idb-keyval');
-      await clear();
+      await clearIndexedDb();
       localStorage.clear();
     } catch (e) {
       console.warn("Failed to clear local caches on logout:", e);

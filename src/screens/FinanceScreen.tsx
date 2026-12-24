@@ -1,14 +1,16 @@
 import React, { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { jsPDF } from 'jspdf';
-import { IndianRupee, ArrowUpRight, ArrowDownRight, Plus, X, Download } from 'lucide-react';
+import { ScreenHeader } from '../components/ScreenHeader';
+import { IndianRupee, ArrowUpRight, ArrowDownRight, Plus, X, Download, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSyncState } from '../lib/store';
+import { getLocalISODate, parseLocalISODate } from '../lib/date';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronLeft } from 'lucide-react';
 import { useSubscription } from '../lib/subscription';
 import { PremiumModal } from '../components/PremiumModal';
 import { getLogoPngBase64 } from '../lib/pdfLogo';
+import { Tilt3DCard, AnimatedCounter, AmbientParticles } from '../components/Motion3D';
 
 export function FinanceScreen() {
   const { t } = useTranslation();
@@ -22,22 +24,29 @@ export function FinanceScreen() {
   const [financeType, setFinanceType] = useState<'income' | 'expense'>('expense');
   const [financeAmount, setFinanceAmount] = useState('');
   const [financeCategory, setFinanceCategory] = useState('');
-  const [financeDate, setFinanceDate] = useState(new Date().toISOString().split('T')[0]);
+  const [financeDate, setFinanceDate] = useState(() => getLocalISODate());
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   const handleAddFinance = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!financeAmount || !financeCategory) return;
+    const amount = parseFloat(financeAmount);
+    const category = financeCategory.trim();
+    if (!Number.isFinite(amount) || amount <= 0 || !category) return;
     const newEntry = {
-      id: Date.now(),
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       type: financeType,
-      amount: parseFloat(financeAmount),
-      category: financeCategory,
-      date: financeDate
+      amount,
+      category,
+      date: financeDate || getLocalISODate()
     };
-    setFinances([newEntry, ...finances].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+    setFinances([newEntry, ...finances].sort((a, b) => parseLocalISODate(b.date).getTime() - parseLocalISODate(a.date).getTime()));
     setShowAddFinance(false);
     setFinanceAmount('');
     setFinanceCategory('');
+  };
+
+  const handleDeleteFinance = (id: string | number) => {
+    setFinances(finances.filter(f => f.id !== id));
   };
 
   const financeSummary = useMemo(() => {
@@ -55,8 +64,10 @@ export function FinanceScreen() {
       setShowPremiumOptions(true);
       return;
     }
-    const doc = new jsPDF();
-    const logoUrl = await getLogoPngBase64();
+    setPdfError(null);
+    try {
+      const doc = new jsPDF();
+      const logoUrl = await getLogoPngBase64().catch(() => null);
     
     // Header section
     doc.setFillColor(22, 163, 74); // primary green color
@@ -169,76 +180,127 @@ export function FinanceScreen() {
       }
     });
 
-    doc.save('KisanSaathi_Finance_Report.pdf');
+      doc.save('KisanSaathi_Finance_Report.pdf');
+    } catch {
+      setPdfError('Failed to generate PDF report. Please try again.');
+    }
   };
 
   return (
-    <div className="flex flex-col min-h-screen max-w-md mx-auto bg-gray-50 dark:bg-[#121212]">
-      <header className="flex items-center justify-between p-4 bg-white dark:bg-gray-800 shadow-sm z-10 sticky top-0">
-        <div className="flex items-center">
-          <button onClick={() => navigate(-1)} className="mr-3 p-2 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200">
-            <ChevronLeft size={20} />
+    <div className="flex flex-col min-h-screen bg-[#F7FAF3] dark:bg-[#101410]">
+      <ScreenHeader
+        title={t('finance', 'Financials')}
+        subtitle="Income, expenses & PDF ledger"
+        onBack={() => navigate(-1)}
+        rightSlot={
+          <button
+            type="button"
+            aria-label="Download financial PDF report"
+            onClick={handleDownloadPDF}
+            className="w-10 h-10 rounded-full bg-[#236B38]/12 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799] flex items-center justify-center active:scale-95 transition-transform"
+          >
+            <Download size={18} />
           </button>
-          <h1 className="text-lg font-bold text-gray-800 dark:text-gray-100">Financials</h1>
-        </div>
-        <button 
-          onClick={handleDownloadPDF} 
-          className="p-2 rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
-        >
-          <Download size={20} />
-        </button>
-      </header>
+        }
+      />
 
-      <div className="p-4 space-y-6 flex-1 pb-24">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="bg-green-50 dark:bg-green-900/20 p-4 rounded-2xl border border-green-100 dark:border-green-800 shadow-sm">
-            <div className="flex items-center text-green-600 dark:text-green-400 mb-2">
-              <ArrowUpRight size={18} className="mr-1" />
-              <span className="text-xs font-bold uppercase tracking-wider">Income</span>
-            </div>
-            <div className="text-2xl font-bold text-gray-900 dark:text-gray-100">₹{financeSummary.income.toLocaleString()}</div>
+      <div className="p-4 space-y-5 flex-1 pb-24">
+        {pdfError && (
+          <div role="alert" className="text-xs font-semibold text-[#BA1A1A] dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-2xl px-4 py-3">
+            {pdfError}
           </div>
-          <div className="bg-red-50 dark:bg-red-900/20 p-4 rounded-2xl border border-red-100 dark:border-red-800 shadow-sm">
-            <div className="flex items-center text-red-600 dark:text-red-400 mb-2">
-              <ArrowDownRight size={18} className="mr-1" />
-              <span className="text-xs font-bold uppercase tracking-wider">Expense</span>
-            </div>
-            <div className="text-2xl font-bold text-gray-900 dark:text-gray-100">₹{financeSummary.expense.toLocaleString()}</div>
-          </div>
-        </div>
+        )}
 
-        <div className="flex justify-between items-center">
-            <div>
-              <h3 className="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase">Recent Transactions</h3>
+        {/* 3D Aurora Hero Net Balance Card */}
+        <Tilt3DCard maxTilt={6} className="rounded-3xl ks-aurora-hero text-white p-5 border border-[#FEB64D]/25 shadow-[0_18px_36px_-12px_rgba(0,57,22,0.5)]">
+          <AmbientParticles count={8} />
+          <div className="relative z-10">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#9FE9A9]">Net Balance</span>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setShowAddFinance(true); }}
+                className="min-h-[36px] px-3.5 rounded-full bg-gradient-to-r from-[#C4841D] to-[#FEB64D] text-[#181D18] text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition-transform ks-shimmer"
+              >
+                <Plus size={14} strokeWidth={2.5} />
+                <span>Add Entry</span>
+              </button>
             </div>
-            <button onClick={() => setShowAddFinance(true)} className="flex items-center text-xs font-bold text-primary bg-primary/10 dark:bg-primary/20 px-3 py-1.5 rounded-full">
-              <Plus size={14} className="mr-1" /> Add Entry
-            </button>
-        </div>
-
-        <div className="space-y-3 pb-8">
-          {finances.map(f => (
-            <div key={f.id} className="flex items-center justify-between bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700">
-              <div className="flex items-center space-x-3">
-                <div className={`p-2 rounded-lg ${f.type === 'income' ? 'bg-green-100 text-green-600 dark:bg-green-900/30' : 'bg-red-100 text-red-600 dark:bg-red-900/30'}`}>
-                  {f.type === 'income' ? <ArrowUpRight size={18} /> : <ArrowDownRight size={18} />}
+            <div className="font-display text-4xl mt-1.5 leading-tight drop-shadow-xs">
+              <AnimatedCounter
+                value={Math.abs(financeSummary.balance)}
+                prefix={financeSummary.balance >= 0 ? '+₹' : '-₹'}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3 mt-4">
+              <div className="ks-glass rounded-2xl p-3">
+                <div className="flex items-center gap-1 text-[#9FE9A9] text-[10px] font-bold uppercase tracking-wider">
+                  <ArrowUpRight size={13} /> Income
                 </div>
-                <div>
-                  <div className="font-bold text-gray-800 dark:text-gray-200">{f.category}</div>
-                  <div className="text-xs text-gray-500 dark:text-gray-400">{new Date(f.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+                <div className="font-bold text-base mt-0.5 truncate">
+                  <AnimatedCounter value={financeSummary.income} prefix="₹" />
                 </div>
               </div>
-              <div className={`font-bold ${f.type === 'income' ? 'text-green-600 dark:text-green-400' : 'text-gray-800 dark:text-gray-200'}`}>
-                {f.type === 'income' ? '+' : '-'}₹{f.amount.toLocaleString()}
+              <div className="ks-glass rounded-2xl p-3">
+                <div className="flex items-center gap-1 text-[#FEB64D] text-[10px] font-bold uppercase tracking-wider">
+                  <ArrowDownRight size={13} /> Expense
+                </div>
+                <div className="font-bold text-base mt-0.5 truncate">
+                  <AnimatedCounter value={financeSummary.expense} prefix="₹" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </Tilt3DCard>
+
+        <div className="flex justify-between items-center px-1">
+          <h2 className="text-[11px] font-bold text-[#404940] dark:text-[#BFC9BD] uppercase tracking-wider">
+            Transaction Ledger ({finances.length})
+          </h2>
+        </div>
+
+        <div className="space-y-2.5 pb-6">
+          {finances.map(f => (
+            <div key={f.id} className="flex items-center justify-between gap-2 bg-[#FFFFFF] dark:bg-[#1C211C] p-4 rounded-2xl border border-[#BFC9BD]/80 dark:border-[#404940]">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  f.type === 'income'
+                    ? 'bg-[#236B38]/12 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799]'
+                    : 'bg-[#FEB64D]/25 dark:bg-[#FEB64D]/15 text-[#835400] dark:text-[#FEB64D]'
+                }`}>
+                  {f.type === 'income' ? <ArrowUpRight size={18} aria-hidden="true" /> : <ArrowDownRight size={18} aria-hidden="true" />}
+                </div>
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm text-[#181D18] dark:text-[#E0E4DC] truncate">{f.category}</div>
+                  <div className="text-xs font-tabular text-[#404940] dark:text-[#BFC9BD]">
+                    {parseLocalISODate(f.date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <div className={`font-bold font-tabular text-sm ${
+                  f.type === 'income' ? 'text-[#005223] dark:text-[#8ED799]' : 'text-[#BA1A1A] dark:text-red-400'
+                }`}>
+                  {f.type === 'income' ? '+' : '-'}₹{Number(f.amount || 0).toLocaleString('en-IN')}
+                </div>
+                <button
+                  type="button"
+                  aria-label={`Delete ${f.category}`}
+                  onClick={() => handleDeleteFinance(f.id)}
+                  className="w-8 h-8 flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] rounded-full transition-colors"
+                >
+                  <Trash2 size={15} />
+                </button>
               </div>
             </div>
           ))}
           {finances.length === 0 && (
-            <div className="text-center py-10 bg-gray-50 dark:bg-gray-800/50 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700">
-              <div className="bg-gray-100 dark:bg-gray-700 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3">
-                <IndianRupee size={24} className="text-gray-400" />
+            <div className="text-center py-12 px-6 bg-[#FFFFFF] dark:bg-[#1C211C] rounded-3xl border border-dashed border-[#BFC9BD] dark:border-[#404940]">
+              <div className="bg-[#236B38]/10 dark:bg-[#8ED799]/15 w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3 text-[#005223] dark:text-[#8ED799]">
+                <IndianRupee size={24} aria-hidden="true" />
               </div>
-              <p className="text-sm text-gray-500">No transactions recorded yet</p>
+              <p className="font-display text-base text-[#181D18] dark:text-[#E0E4DC]">No transactions yet</p>
+              <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-1">Record crop sales, diesel, seeds, and wages to track profit.</p>
             </div>
           )}
         </div>
@@ -250,40 +312,45 @@ export function FinanceScreen() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm sm:items-center sm:p-4"
+            onClick={() => setShowAddFinance(false)}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
           >
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="record-tx-title"
+              onClick={(e) => e.stopPropagation()}
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="bg-white dark:bg-gray-900 w-full max-w-md rounded-t-3xl sm:rounded-2xl p-6 pb-24 shadow-2xl max-h-[90vh] sm:max-h-[none] overflow-y-auto"
+              className="bg-[#FFFFFF] dark:bg-[#1C211C] border-t sm:border border-[#BFC9BD]/80 dark:border-[#404940] w-full max-w-md rounded-t-3xl sm:rounded-2xl p-6 safe-area-bottom shadow-2xl max-h-[90vh] overflow-y-auto"
             >
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-xl font-bold dark:text-white">Record Transaction</h3>
-                <button onClick={() => setShowAddFinance(false)} className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500">
-                  <X size={20} />
+              <div className="flex justify-between items-center mb-5">
+                <h3 id="record-tx-title" className="font-display text-xl text-[#181D18] dark:text-[#E0E4DC]">Record Transaction</h3>
+                <button type="button" aria-label="Close modal" onClick={() => setShowAddFinance(false)} className="w-10 h-10 rounded-full bg-[#F1F5ED] dark:bg-[#272B26] text-[#404940] dark:text-[#BFC9BD] flex items-center justify-center">
+                  <X size={18} />
                 </button>
               </div>
 
               <form onSubmit={handleAddFinance} className="space-y-4">
-                <div className="flex p-1 bg-gray-100 dark:bg-gray-800 rounded-xl space-x-1">
-                  <button type="button" onClick={() => setFinanceType('income')} className={`flex-1 py-3 text-sm font-bold rounded-lg transition-colors ${financeType === 'income' ? 'bg-white dark:bg-gray-700 text-green-600 shadow-sm' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}>Income</button>
-                  <button type="button" onClick={() => setFinanceType('expense')} className={`flex-1 py-3 text-sm font-bold rounded-lg transition-colors ${financeType === 'expense' ? 'bg-white dark:bg-gray-700 text-red-600 shadow-sm' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}>Expense</button>
+                <div className="grid grid-cols-2 p-1 bg-[#ECEFE7] dark:bg-[#272B26] rounded-xl gap-1">
+                  <button type="button" onClick={() => setFinanceType('income')} className={`min-h-[42px] text-sm font-bold rounded-lg transition-all ${financeType === 'income' ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#005223] dark:text-[#8ED799] shadow-xs' : 'text-[#404940] dark:text-[#BFC9BD]'}`}>Income</button>
+                  <button type="button" onClick={() => setFinanceType('expense')} className={`min-h-[42px] text-sm font-bold rounded-lg transition-all ${financeType === 'expense' ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#BA1A1A] dark:text-red-400 shadow-xs' : 'text-[#404940] dark:text-[#BFC9BD]'}`}>Expense</button>
                 </div>
                 <div>
-                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Amount (₹)</label>
-                  <input type="number" required min="1" value={financeAmount} onChange={e => setFinanceAmount(e.target.value)} className="w-full p-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-primary outline-none dark:text-white text-lg font-bold" placeholder="0" />
+                  <label htmlFor="fin-amount" className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1.5">Amount (₹)</label>
+                  <input id="fin-amount" type="number" required min="0.01" step="0.01" value={financeAmount} onChange={e => setFinanceAmount(e.target.value)} className="w-full min-h-[48px] px-4 font-tabular bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] outline-none text-[#181D18] dark:text-[#E0E4DC] text-lg font-bold" placeholder="0" />
                 </div>
                 <div>
-                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Category</label>
-                  <input type="text" required value={financeCategory} onChange={e => setFinanceCategory(e.target.value)} className="w-full p-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-primary outline-none dark:text-white" placeholder={financeType === 'income' ? "e.g., Sold Wheat" : "e.g., Seeds & Fertilizer"} />
+                  <label htmlFor="fin-category" className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1.5">Category</label>
+                  <input id="fin-category" type="text" required value={financeCategory} onChange={e => setFinanceCategory(e.target.value)} className="w-full min-h-[48px] px-4 bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] outline-none text-[#181D18] dark:text-[#E0E4DC] text-sm" placeholder={financeType === 'income' ? "e.g., Sold Wheat" : "e.g., Seeds & Fertilizer"} />
                 </div>
                 <div>
-                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Date</label>
-                  <input type="date" required value={financeDate} onChange={e => setFinanceDate(e.target.value)} className="w-full p-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-primary outline-none dark:text-white" />
+                  <label htmlFor="fin-date" className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1.5">Date</label>
+                  <input id="fin-date" type="date" required value={financeDate} onChange={e => setFinanceDate(e.target.value)} className="w-full min-h-[48px] px-4 bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] outline-none text-[#181D18] dark:text-[#E0E4DC] text-sm [&::-webkit-calendar-picker-indicator]:dark:invert" />
                 </div>
-                <button type="submit" className="w-full mt-4 bg-primary text-primary-foreground p-4 rounded-xl font-bold shadow-lg shadow-primary/30 active:scale-95 transition-transform">
+                <button type="submit" className="w-full min-h-[48px] mt-2 bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:text-[#003916] text-white rounded-xl font-bold shadow-sm active:scale-[0.98] transition-all">
                   Save Transaction
                 </button>
               </form>

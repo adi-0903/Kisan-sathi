@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, Search, Filter, Landmark, ShieldCheck, Wallet, ChevronRight, BadgePercent } from 'lucide-react';
+import { ScreenHeader } from '../components/ScreenHeader';
+import { Search, Landmark, ShieldCheck, Wallet, ChevronRight, BadgePercent } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -94,83 +95,82 @@ export function SchemesScreen() {
   });
 
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50 dark:bg-gray-900 pb-20">
-      <header className="bg-white dark:bg-gray-800 px-5 pt-12 pb-4 shadow-sm z-10 sticky top-0">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center space-x-3">
-            <button 
-              onClick={() => navigate(-1)} 
-              className="text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 p-2 rounded-full transition-colors"
-            >
-              <ChevronLeft size={24} />
-            </button>
-            <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100">{t('schemes_title')}</h1>
+    <div className="flex flex-col min-h-screen bg-[#F7FAF3] dark:bg-[#101410] pb-24">
+      <div className="bg-[#F7FAF3]/95 dark:bg-[#101410]/95 backdrop-blur-md sticky top-0 z-30 border-b border-[#BFC9BD]/70 dark:border-[#404940]">
+        <ScreenHeader
+          title={t('schemes_title')}
+          subtitle="PM-KISAN, loans & subsidies"
+          onBack={() => navigate(-1)}
+          sticky={false}
+          className="border-b-0 bg-transparent dark:bg-transparent backdrop-blur-none"
+        />
+
+        <div className="px-4 pb-3.5 space-y-3">
+          <div className="relative">
+            <Search size={18} className="absolute left-3.5 top-3.5 text-[#404940] dark:text-[#BFC9BD] pointer-events-none" />
+            <input
+              type="text"
+              aria-label={t("search_schemes")}
+              className="block w-full min-h-[46px] pl-10 pr-4 bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD] dark:border-[#404940] rounded-xl text-sm text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/70 dark:placeholder:text-[#BFC9BD]/70 focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] focus:outline-none"
+              placeholder={t("search_schemes")}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            {(['All', 'Subsidies', 'Loans', 'Insurance'] as SchemeCategory[]).map(category => (
+              <button
+                type="button"
+                aria-pressed={activeCategory === category}
+                key={category}
+                onClick={() => setActiveCategory(category)}
+                className={`min-h-[36px] px-4 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+                  activeCategory === category
+                    ? 'bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916]'
+                    : 'bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD]/80 dark:border-[#404940] text-[#404940] dark:text-[#BFC9BD]'
+                }`}
+              >
+                {category}
+              </button>
+            ))}
           </div>
         </div>
+      </div>
 
-        <div className="relative mb-4">
-          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-            <Search size={18} className="text-gray-400" />
-          </div>
-          <input
-            type="text"
-            className="block w-full pl-11 pr-4 py-3 bg-gray-100 dark:bg-gray-700 border-0 rounded-2xl text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:ring-2 focus:ring-primary focus:bg-white dark:focus:bg-gray-800 transition-colors shadow-inner"
-            placeholder={t("search_schemes")}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-
-        <div className="flex space-x-2 overflow-x-auto scrollbar-hide pb-2">
-          {(['All', 'Subsidies', 'Loans', 'Insurance'] as SchemeCategory[]).map(category => (
-            <button
-              key={category}
-              onClick={() => setActiveCategory(category)}
-              className={`px-5 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-all ${
-                activeCategory === category
-                  ? 'bg-primary text-white shadow-md shadow-primary/20 scale-105'
-                  : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-              }`}
-            >
-              {category}
-            </button>
-          ))}
-        </div>
-      </header>
-
-      <div className="flex-1 p-5">
+      <div className="flex-1 p-4">
         <AnimatePresence>
           {filteredSchemes.length > 0 ? (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {filteredSchemes.map((scheme, index) => (
                 <motion.div
                   key={scheme.id}
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={{ opacity: 0, y: 14 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ delay: index * 0.05 }}
-                  className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-3xl p-5 shadow-sm hover:shadow-md transition-shadow"
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={{ delay: index * 0.04 }}
+                  className="bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD]/80 dark:border-[#404940] rounded-2xl p-4"
                 >
-                  <div className="flex items-start space-x-4 mb-3">
-                    <div className="p-3 bg-gray-50 dark:bg-gray-700/50 rounded-2xl">
+                  <div className="flex items-start gap-3.5 mb-2.5">
+                    <div className="w-11 h-11 bg-[#F1F5ED] dark:bg-[#272B26] rounded-xl flex items-center justify-center shrink-0">
                       {scheme.icon}
                     </div>
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] truncate">
                           {scheme.provider}
                         </span>
-                        <span className="text-[10px] font-bold bg-primary/10 text-primary px-2 py-0.5 rounded-md">
+                        <span className="text-[10px] font-bold bg-[#236B38]/12 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799] px-2 py-0.5 rounded-full shrink-0">
                           {scheme.category}
                         </span>
                       </div>
-                      <h3 className="text-lg font-bold text-gray-800 dark:text-gray-100 mt-1 leading-tight">
+                      <h3 className="font-display text-lg text-[#181D18] dark:text-[#E0E4DC] mt-0.5 leading-snug">
                         {scheme.title}
                       </h3>
                     </div>
                   </div>
-                  
-                  <p className="text-sm text-gray-600 dark:text-gray-300 mb-4 line-clamp-2">
+
+                  <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mb-3 leading-relaxed">
                     {scheme.description}
                   </p>
 
@@ -186,7 +186,7 @@ export function SchemesScreen() {
                     </ul>
                   </div>
 
-                  <a href={scheme.link} target="_blank" rel="noopener noreferrer" className="w-full py-3 bg-gray-50 dark:bg-gray-700 hover:bg-primary hover:text-white dark:hover:bg-primary text-primary font-bold rounded-xl transition-colors flex items-center justify-center group">
+                  <a href={scheme.link} target="_blank" rel="noopener noreferrer" className="w-full py-3 bg-gray-50 dark:bg-gray-700 hover:bg-primary hover:text-white dark:hover:bg-primary text-primary dark:text-primary-light font-bold rounded-xl transition-colors flex items-center justify-center group">
                     <span>{t('check_eligibility')}</span>
                     <ChevronRight size={18} className="ml-1 group-hover:translate-x-1 transition-transform" />
                   </a>

@@ -50,7 +50,7 @@ export function RegisterScreen() {
   const [role, setRole] = useState<UserRole>(() => pendingVerification?.role || 'supplier');
   const [name, setName] = useState(() => pendingVerification?.name || '');
   const [phone, setPhone] = useState(() => pendingVerification?.phone || '');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => pendingVerification?.email || '');
   const [emailOtp, setEmailOtp] = useState('');
   const [phoneOtp, setPhoneOtp] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
@@ -64,9 +64,9 @@ export function RegisterScreen() {
   // Location States
   const [state, setState] = useState(() => pendingVerification?.state || '');
   const [district, setDistrict] = useState(() => pendingVerification?.district || '');
-  const [city, setCity] = useState('');
+  const [city, setCity] = useState(() => pendingVerification?.city || '');
   const [village, setVillage] = useState(() => pendingVerification?.village || '');
-  const [pincode, setPincode] = useState('');
+  const [pincode, setPincode] = useState(() => pendingVerification?.pincode || '');
   const [landSize, setLandSize] = useState(() => pendingVerification?.landSize || '');
   const [showManualLocation, setShowManualLocation] = useState(false);
 
@@ -173,18 +173,44 @@ export function RegisterScreen() {
       .catch(() => setLoadingPincodes(false));
   };
 
+  const pincodeAbortRef = React.useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      pincodeAbortRef.current?.abort();
+    };
+  }, []);
+
   const handlePincodeInputChange = (val: string) => {
     const cleaned = val.replace(/\D/g, '').slice(0, 6);
     setPincode(cleaned);
-    if (cleaned.length < 6) return;
+    if (cleaned.length < 6) {
+      pincodeAbortRef.current?.abort();
+      setState('');
+      setDistrict('');
+      setCity('');
+      setVillage('');
+      setVillageSuggestions([]);
+      setDistrictsList([]);
+      setCitiesList([]);
+      setPincodesList([]);
+      return;
+    }
+
+    pincodeAbortRef.current?.abort();
+    const controller = new AbortController();
+    pincodeAbortRef.current = controller;
 
     setLoadingLookup(true);
     setError('');
-    fetch(`/api/locations/lookup-pincode?pincode=${cleaned}`)
-      .then((res) => res.json())
+    fetch(`/api/locations/lookup-pincode?pincode=${cleaned}`, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error('Lookup failed');
+        return res.json();
+      })
       .then((records) => {
         setLoadingLookup(false);
-        if (records && records.length > 0) {
+        if (Array.isArray(records) && records.length > 0) {
           const first = records[0];
           setState(first.state);
           setDistrict(first.district);
@@ -203,7 +229,8 @@ export function RegisterScreen() {
           setShowManualLocation(true);
         }
       })
-      .catch(() => {
+      .catch((err) => {
+        if (err?.name === 'AbortError') return;
         setLoadingLookup(false);
         showError('Failed to connect to location service. Please enter manually.');
         setShowManualLocation(true);
@@ -240,6 +267,7 @@ export function RegisterScreen() {
         setPhoneOtp('');
         setEmailVerified(false);
         setPhoneVerified(false);
+        setResendTimer(0);
       } else {
         setStep('ROLE');
       }
@@ -252,7 +280,7 @@ export function RegisterScreen() {
   const handleStepOneNext = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!state || !district || !city || !pincode) {
+    if (!state || !district || !city || pincode.length !== 6) {
       setShowManualLocation(true);
       showError('Please enter a valid 6-digit pincode or select your location');
       return;
@@ -293,8 +321,9 @@ export function RegisterScreen() {
       showError('Please enter a valid email address');
       return;
     }
+    const rawDigits = phone.replace(/\D/g, '');
     const formattedPhone = formatPhoneNumber(phone);
-    if (formattedPhone.length < 10) {
+    if (rawDigits.length < 10) {
       showError('Please enter a valid 10-digit mobile number');
       return;
     }
@@ -331,8 +360,11 @@ export function RegisterScreen() {
           step: 'OTP',
           name,
           phone: formattedPhone,
+          email: cleanedEmail,
           role,
           village,
+          city,
+          pincode,
           state,
           district,
           landSize,
@@ -360,6 +392,7 @@ export function RegisterScreen() {
 
   // Step 2b: Verify Email OTP & Phone SMS OTP separately
   const verifyChannelOtp = async (channel: 'email' | 'phone') => {
+    if (verifyingChannel) return;
     const code = (channel === 'email' ? emailOtp : phoneOtp).replace(/\D/g, '');
     if (code.length < 6) {
       showError(`Please enter the 6-digit ${channel === 'email' ? 'Email' : 'SMS'} OTP`);
@@ -408,8 +441,11 @@ export function RegisterScreen() {
       step: 'DETAILS',
       name,
       phone: formattedPhone,
+      email: email.trim().toLowerCase(),
       role,
       village,
+      city,
+      pincode,
       state,
       district,
       landSize,
@@ -430,12 +466,13 @@ export function RegisterScreen() {
       return;
     }
 
+    if (loading) return;
     setLoading(true);
     try {
       await register({
         uid: authClient.getCurrentUser()?.uid,
         name: name.trim(),
-        phone,
+        phone: formatPhoneNumber(phone),
         email: email.trim().toLowerCase(),
         pin,
         role,
