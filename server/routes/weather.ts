@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { dataLimiter } from "../middleware/rateLimiter";
 import { createErrorResponse } from "../utils/errors";
-import { isGroqEnabled, isGeminiEnabled, initGemini, generateGroqChat } from "../services/ai";
+import { isGeminiEnabled, initGemini } from "../services/ai";
 
 const router = Router();
 
@@ -97,16 +97,6 @@ Consider:
 - High rain probability (>30%) washes away chemicals.
 - Extreme temperatures are generally poor.
 Respond in JSON format: { "recommendation": "Spray Now / Wait", "reasoning": "Simple, short reasoning.", "isGood": true }.`;
-
-    if (isGroqEnabled()) {
-      try {
-        const aiText = await generateGroqChat(systemPrompt, "Forecast: " + JSON.stringify(forecastData), true);
-        res.json(JSON.parse(aiText || '{}'));
-        return;
-      } catch (groqError: any) {
-        console.error("Groq Spray recommendation Error, falling back to Gemini:", groqError.message || groqError);
-      }
-    }
 
     if (isGeminiEnabled()) {
       try {

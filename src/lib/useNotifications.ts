@@ -56,8 +56,8 @@ export function useNotifications() {
              reg.showNotification("KisanSaathi Reminder", {
                body: `Pending task: ${task.title}. Due: ${task.date}`,
                requireInteraction: true,
-               icon: '/vite.svg', // using default icon for now
-               badge: '/vite.svg'
+               icon: '/icon-192.png',
+               badge: '/icon-192.png'
              }).catch(err => console.log("SW notification error", err));
            });
         } else {

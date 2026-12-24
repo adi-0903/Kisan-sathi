@@ -6,7 +6,7 @@ export const fetchChatResponse = async (prompt: string, language: string, role?:
   });
   if (!res.ok) throw new Error("Failed to fetch response");
   const data = await res.json();
-  return data.text;
+  return data.response;
 };
 
 export const fetchVisionDiagnosis = async (imageBase64: string, language: string) => {

@@ -39,9 +39,10 @@ export function SoilHealthScreen() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: `I have a soil health report. The pH is ${report.ph}, Nitrogen (N) is ${report.nitrogen} kg/ha, Phosphorus (P) is ${report.phosphorus} kg/ha, Potassium (K) is ${report.potassium} kg/ha, and Organic Carbon is ${report.organicCarbon}%. Give me a short, highly customized fertilizer recommendation for upcoming wheat or paddy cultivation based on this data. Keep it practical and less than 100 words.`
+          prompt: `I have a soil health report. The pH is ${report.ph}, Nitrogen (N) is ${report.nitrogen} kg/ha, Phosphorus (P) is ${report.phosphorus} kg/ha, Potassium (K) is ${report.potassium} kg/ha, and Organic Carbon is ${report.organicCarbon}%. Give me a short, highly customized fertilizer recommendation for upcoming wheat or paddy cultivation based on this data. Keep it practical and less than 100 words.`
         })
       });
+      if (!response.ok) throw new Error("Soil analysis failed");
       const data = await response.json();
       return data.response;
     } catch (e) {

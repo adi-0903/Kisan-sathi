@@ -1,8 +1,39 @@
 import { Router } from "express";
+import crypto from "crypto";
+import rateLimit from "express-rate-limit";
 
 const router = Router();
 
-const otpMemoryStore = new Map<string, { code: string, expiresAt: number }>();
+const otpMemoryStore = new Map<string, { code: string; expiresAt: number; attempts: number }>();
+
+const MAX_VERIFY_ATTEMPTS = 5;
+const OTP_TTL_MS = 5 * 60 * 1000;
+
+const otpSendLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: {
+    trustProxy: false,
+    xForwardedForHeader: false,
+    forwardedHeader: false,
+  },
+  message: { error: "Too many OTP requests. Please wait a minute and try again." },
+});
+
+const otpVerifyLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: {
+    trustProxy: false,
+    xForwardedForHeader: false,
+    forwardedHeader: false,
+  },
+  message: { error: "Too many verification attempts. Please wait a minute." },
+});
 
 function sanitizePhoneForOtp(phone: string): string {
   if (!phone) return "";
@@ -13,22 +44,137 @@ function sanitizePhoneForOtp(phone: string): string {
   return clean;
 }
 
+function sanitizeEmail(email: string): string {
+  return String(email || "").trim().toLowerCase();
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function cleanupExpiredOtps() {
+  const now = Date.now();
+  for (const [key, entry] of otpMemoryStore.entries()) {
+    if (entry.expiresAt < now) {
+      otpMemoryStore.delete(key);
+    }
+  }
+}
+
+async function sendBrevoEmailOtp(
+  toEmail: string,
+  otpCode: string,
+  recipientName?: string
+): Promise<{ success: boolean; error?: string }> {
+  const apiKey = process.env.BREVO_API_KEY;
+  const senderEmail = process.env.BREVO_SENDER_EMAIL;
+  const senderName = process.env.BREVO_SENDER_NAME || "Kisan Saathi";
+
+  if (!apiKey || !senderEmail) {
+    return { success: false, error: "Brevo email credentials are not configured." };
+  }
+
+  const greetingName = recipientName?.trim() ? ` ${recipientName.trim()}` : "";
+  const htmlContent = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background:#f4f7f2; padding:24px; color:#1c2b1e;">
+      <div style="max-width:460px; margin:0 auto; background:#ffffff; border-radius:20px; overflow:hidden; border:1px solid #d9e8d7; box-shadow:0 8px 24px rgba(5,41,26,0.08);">
+        <div style="background:linear-gradient(135deg,#0d5738 0%,#05291a 100%); padding:24px; text-align:center;">
+          <div style="font-size:24px; font-weight:800; color:#ffffff; letter-spacing:-0.4px;">Kisan <span style="color:#fbbf24;">Saathi</span></div>
+          <div style="font-size:12px; color:#d1fae5; margin-top:4px;">Har Kisan Ka Smart Saathi</div>
+        </div>
+        <div style="padding:28px 24px; text-align:center;">
+          <p style="font-size:15px; margin:0 0 8px;">Hello${greetingName},</p>
+          <p style="font-size:14px; color:#4b5563; margin:0 0 22px;">Use the verification code below to continue on Kisan Saathi:</p>
+          <div style="display:inline-block; background:#edf7eb; border:2px solid #0c6b43; border-radius:14px; padding:14px 28px; font-size:32px; font-weight:900; letter-spacing:8px; color:#05291a;">${otpCode}</div>
+          <p style="font-size:12px; color:#6b7280; margin:20px 0 0;">This code expires in <strong>5 minutes</strong>. Never share it with anyone.</p>
+        </div>
+        <div style="background:#f8faf7; padding:12px 24px; text-align:center; font-size:11px; color:#9ca3af; border-top:1px solid #eef2ec;">
+          If you didn't request this code, you can safely ignore this email.
+        </div>
+      </div>
+    </div>
+  `;
+
+  try {
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": apiKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        sender: { name: senderName, email: senderEmail },
+        to: [{ email: toEmail, ...(recipientName?.trim() ? { name: recipientName.trim() } : {}) }],
+        subject: `${otpCode} is your Kisan Saathi verification code`,
+        htmlContent,
+        textContent: `Your Kisan Saathi verification code is ${otpCode}. It expires in 5 minutes. Do not share this code.`,
+      }),
+    });
+
+    if (response.ok) {
+      return { success: true };
+    }
+
+    const errData: any = await response.json().catch(() => ({}));
+    const message = errData?.message || `Brevo HTTP ${response.status}`;
+    console.error(`Brevo Email Error: ${response.status} - ${message}`);
+    return { success: false, error: message };
+  } catch (err: any) {
+    console.error("Error calling Brevo API:", err);
+    return { success: false, error: err.message || String(err) };
+  }
+}
+
+async function sendFast2SMS(tenDigitPhone: string, body: string): Promise<{ success: boolean; error?: string }> {
+  const apiKey = process.env.FAST2SMS_API_KEY;
+  if (!apiKey) {
+    return { success: false, error: "FAST2SMS_API_KEY is not configured." };
+  }
+
+  try {
+    const response = await fetch("https://www.fast2sms.com/dev/bulkV2", {
+      method: "POST",
+      headers: {
+        Authorization: apiKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        route: "q",
+        message: body,
+        numbers: tenDigitPhone,
+      }),
+    });
+
+    const data: any = await response.json().catch(() => ({}));
+    if (response.ok && data?.return === true) {
+      return { success: true };
+    }
+
+    const message = Array.isArray(data?.message)
+      ? data.message.join(", ")
+      : data?.message || `Fast2SMS HTTP ${response.status}`;
+    console.error(`Fast2SMS Error: ${response.status} - ${message}`);
+    return { success: false, error: message };
+  } catch (err: any) {
+    console.error("Error calling Fast2SMS API:", err);
+    return { success: false, error: err.message || String(err) };
+  }
+}
+
 async function sendTwilioSMS(toPhone: string, body: string): Promise<{ success: boolean; error?: string }> {
   const accountSid = process.env.TWILIO_ACCOUNT_SID;
   const authToken = process.env.TWILIO_AUTH_TOKEN;
   const fromNumber = process.env.TWILIO_PHONE_NUMBER;
 
   if (!accountSid || !authToken || !fromNumber) {
-    return { success: false, error: "Twilio credentials are not fully configured in environment variables." };
+    return { success: false, error: "Twilio credentials are not configured." };
   }
 
   let formattedTo = toPhone.replace(/\D/g, "");
-  if (formattedTo.length === 10) {
-    formattedTo = "91" + formattedTo;
-  }
-  if (!formattedTo.startsWith("+")) {
-    formattedTo = "+" + formattedTo;
-  }
+  if (formattedTo.length === 10) formattedTo = "91" + formattedTo;
+  if (!formattedTo.startsWith("+")) formattedTo = "+" + formattedTo;
 
   const url = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
   const authHeader = "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64");
@@ -42,114 +188,173 @@ async function sendTwilioSMS(toPhone: string, body: string): Promise<{ success: 
     const response = await fetch(url, {
       method: "POST",
       headers: {
-        "Authorization": authHeader,
+        Authorization: authHeader,
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: params.toString(),
     });
 
-    if (response.ok) {
-      console.log(`Twilio SMS sent successfully to ${formattedTo}`);
-      return { success: true };
-    } else {
-      const errText = await response.text();
-      console.error(`Twilio SMS Error: ${response.status} - ${errText}`);
-      let message = errText;
-      try {
-        const parsed = JSON.parse(errText);
-        message = parsed.message || errText;
-      } catch (_) {}
-      return { success: false, error: message };
-    }
+    if (response.ok) return { success: true };
+
+    const errText = await response.text();
+    let message = errText;
+    try {
+      const parsed = JSON.parse(errText);
+      message = parsed.message || errText;
+    } catch (_) {}
+    console.error(`Twilio SMS Error: ${response.status} - ${message}`);
+    return { success: false, error: message };
   } catch (err: any) {
     console.error("Error calling Twilio SMS API:", err);
     return { success: false, error: err.message || String(err) };
   }
 }
 
-router.post("/send", async (req, res) => {
+router.post("/send", otpSendLimiter, async (req, res) => {
   try {
-    const { phone } = req.body;
-    if (!phone) {
-      return res.status(400).json({ error: "Phone number is required" });
+    const { phone, email, name } = req.body;
+    cleanupExpiredOtps();
+
+    const otpCode = crypto.randomInt(100000, 1000000).toString();
+    const expiresAt = Date.now() + OTP_TTL_MS;
+
+    // 1. Primary: Brevo Transactional Email OTP (300 free real emails/day)
+    if (email && typeof email === "string" && email.trim()) {
+      const cleanedEmail = sanitizeEmail(email);
+      if (!isValidEmail(cleanedEmail)) {
+        return res.status(400).json({ error: "Please enter a valid email address" });
+      }
+
+      const key = `email:${cleanedEmail}`;
+      otpMemoryStore.set(key, { code: otpCode, expiresAt, attempts: 0 });
+
+      if (process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL) {
+        const result = await sendBrevoEmailOtp(cleanedEmail, otpCode, typeof name === "string" ? name : undefined);
+        if (result.success) {
+          return res.json({
+            success: true,
+            mode: "brevo",
+            channel: "email",
+            message: "Verification code sent to your email!",
+          });
+        }
+        otpMemoryStore.delete(key);
+        return res.status(502).json({
+          error: `Failed to send verification email: ${result.error || "Unknown email error."}`,
+        });
+      }
+
+      otpMemoryStore.delete(key);
+      return res.status(503).json({
+        error: "Email OTP service is not configured. Set BREVO_API_KEY and BREVO_SENDER_EMAIL.",
+      });
+    }
+
+    // 2. Fallback: SMS OTP (Fast2SMS → Twilio)
+    if (!phone || typeof phone !== "string") {
+      return res.status(400).json({ error: "Email address or phone number is required" });
     }
 
     const sanitized = sanitizePhoneForOtp(phone);
-    
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = Date.now() + 5 * 60 * 1000;
+    if (sanitized.length < 10) {
+      return res.status(400).json({ error: "Please enter a valid 10-digit mobile number" });
+    }
 
-    otpMemoryStore.set(sanitized, { code: otpCode, expiresAt });
-    
+    const key = `phone:${sanitized}`;
+    otpMemoryStore.set(key, { code: otpCode, expiresAt, attempts: 0 });
     const messageBody = `Kisan Saathi: Your OTP verification code is ${otpCode}. Valid for 5 mins. Please do not share this code.`;
-    
-    const isTwilioConfigured = !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER);
-    
+
+    if (process.env.FAST2SMS_API_KEY) {
+      const result = await sendFast2SMS(sanitized, messageBody);
+      if (result.success) {
+        return res.json({
+          success: true,
+          mode: "fast2sms",
+          channel: "sms",
+          message: "Verification code sent to your phone!",
+        });
+      }
+      otpMemoryStore.delete(key);
+      return res.status(502).json({
+        error: `Failed to deliver verification SMS: ${result.error || "Unknown delivery error."}`,
+      });
+    }
+
+    const isTwilioConfigured = !!(
+      process.env.TWILIO_ACCOUNT_SID &&
+      process.env.TWILIO_AUTH_TOKEN &&
+      process.env.TWILIO_PHONE_NUMBER
+    );
+
     if (isTwilioConfigured) {
       const result = await sendTwilioSMS(phone, messageBody);
       if (result.success) {
         return res.json({
           success: true,
           mode: "twilio",
-          message: "Verification code sent to your phone!"
-        });
-      } else {
-        return res.status(502).json({
-          error: `Failed to deliver verification SMS: ${result.error || "Unknown delivery error."}`
+          channel: "sms",
+          message: "Verification code sent to your phone!",
         });
       }
-    }
-
-    // In production, do not leak/expose simulated OTP codes
-    if (process.env.NODE_ENV === "production") {
-      return res.status(503).json({
-        error: "SMS service is not configured. Verification code cannot be sent."
+      otpMemoryStore.delete(key);
+      return res.status(502).json({
+        error: `Failed to deliver verification SMS: ${result.error || "Unknown delivery error."}`,
       });
     }
 
-    return res.json({
-      success: true,
-      mode: "simulated",
-      otpCode,
-      message: "Free Sandbox Mode active: Use the OTP code shown below."
+    otpMemoryStore.delete(key);
+    return res.status(503).json({
+      error: "OTP service is not configured. Set BREVO_API_KEY or FAST2SMS_API_KEY.",
     });
-
   } catch (err: any) {
     console.error("Error in /api/otp/send:", err);
     res.status(500).json({ error: "Failed to send verification code." });
   }
 });
 
-router.post("/verify", async (req, res) => {
+router.post("/verify", otpVerifyLimiter, async (req, res) => {
   try {
-    const { phone, code } = req.body;
-    if (!phone || !code) {
-      return res.status(400).json({ error: "Phone number and verification code are required" });
+    const { phone, email, code } = req.body;
+    if ((!phone && !email) || !code) {
+      return res.status(400).json({ error: "Target and verification code are required" });
     }
 
-    const sanitized = sanitizePhoneForOtp(phone);
-    const stored = otpMemoryStore.get(sanitized);
+    const key =
+      email && typeof email === "string" && email.trim()
+        ? `email:${sanitizeEmail(email)}`
+        : `phone:${sanitizePhoneForOtp(String(phone || ""))}`;
+
+    const stored = otpMemoryStore.get(key);
 
     if (!stored) {
       return res.status(400).json({ error: "No code has been requested or it has expired. Please try again." });
     }
 
     if (stored.expiresAt < Date.now()) {
-      otpMemoryStore.delete(sanitized);
+      otpMemoryStore.delete(key);
       return res.status(400).json({ error: "Verification code has expired. Please request a new one." });
     }
 
-    const isDevFallback = process.env.NODE_ENV !== "production" && (code === "123456" || code === "000000");
-    if (stored.code === code || isDevFallback) {
-      otpMemoryStore.delete(sanitized);
-      return res.json({
-        success: true,
-        message: "Phone number verified successfully!"
-      });
-    } else {
-      return res.status(400).json({ error: "Incorrect verification code. Please check and try again." });
+    stored.attempts += 1;
+    if (stored.attempts > MAX_VERIFY_ATTEMPTS) {
+      otpMemoryStore.delete(key);
+      return res.status(429).json({ error: "Too many incorrect attempts. Please request a new OTP." });
     }
 
+    const submitted = String(code).trim();
+    const isMatch =
+      submitted.length === stored.code.length &&
+      crypto.timingSafeEqual(Buffer.from(submitted), Buffer.from(stored.code));
+
+    if (isMatch) {
+      otpMemoryStore.delete(key);
+      return res.json({
+        success: true,
+        message: "Verified successfully!",
+      });
+    }
+
+    return res.status(400).json({ error: "Incorrect verification code. Please check and try again." });
   } catch (err: any) {
     console.error("Error in /api/otp/verify:", err);
     res.status(500).json({ error: "Failed to verify code." });

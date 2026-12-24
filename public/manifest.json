@@ -4,13 +4,13 @@
   "description": "Your ultimate digital agriculture companion designed for Indian farming. Track crops, dairy yields, view live mandi rates, and consult AI.",
   "icons": [
     {
-      "src": "/icon.svg",
-      "type": "image/svg+xml",
-      "sizes": "any",
+      "src": "/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
       "purpose": "any maskable"
     },
     {
-      "src": "https://img.icons8.com/color/512/sprout.png",
+      "src": "/icon.png",
       "type": "image/png",
       "sizes": "512x512",
       "purpose": "any maskable"

@@ -37,6 +37,7 @@ type AuthContextType = {
   setPendingVerification: (data: PendingVerification) => void;
   login: (phone: string, pin: string) => Promise<boolean>;
   register: (data: any) => Promise<void>;
+  setSessionUser: (userData: User, isLocalOnly?: boolean) => void;
   logout: () => void;
   updateUser: (updates: Partial<User>) => Promise<void>;
 };
@@ -205,7 +206,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const authenticatedUser = { 
           uid: currentUser.uid,
           name: data.name,
-          email: currentUser.email || email,
+          email: data.email || currentUser.email || email,
           role: data.role || 'supplier',
           phone: data.phone,
           village: data.village,
@@ -234,7 +235,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const authenticatedUser = { 
           uid: result.user.uid,
           name: data.name,
-          email: email,
+          email: data.email || email,
           role: data.role || 'supplier',
           phone: data.phone,
           village: data.village,
@@ -260,7 +261,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const newUser: User = {
           uid: localUid,
           name: data.name,
-          email: email,
+          email: data.email || email,
           role: data.role || 'supplier',
           phone: data.phone,
           village: data.village,
@@ -288,6 +289,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     } catch (e: any) {
       console.error(e);
       throw new Error(e.message || "Failed to create account.");
+    }
+  };
+
+  const setSessionUser = (userData: User, isLocalOnly: boolean = false) => {
+    setUser(userData);
+    localStorage.setItem('ks_session_user', JSON.stringify(userData));
+    localStorage.setItem('ks_session_expiry', (Date.now() + 7 * 24 * 60 * 60 * 1000).toString());
+    saveToLocalUsersCache(userData);
+    if (isLocalOnly) {
+      localStorage.setItem('ks_is_local_only', 'true');
+    } else {
+      localStorage.removeItem('ks_is_local_only');
     }
   };
 
@@ -327,7 +340,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, pendingVerification: pendingVerificationState, setPendingVerification, login, register, logout, updateUser }}>
+    <AuthContext.Provider value={{ user, loading, pendingVerification: pendingVerificationState, setPendingVerification, login, register, setSessionUser, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

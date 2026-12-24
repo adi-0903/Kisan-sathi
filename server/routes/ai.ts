@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { aiLimiter } from "../middleware/rateLimiter";
 import { createErrorResponse } from "../utils/errors";
-import { isGroqEnabled, isGeminiEnabled, initGemini, generateGroqChat, generateGroqVision } from "../services/ai";
+import { isGeminiEnabled, initGemini } from "../services/ai";
 import { getFallbackChatResponse, getFallbackVisionResponse } from "../services/fallbacks";
 
 const router = Router();
@@ -25,10 +25,15 @@ router.post("/chat", aiLimiter, async (req, res) => {
       return;
     }
 
-    const validLangs = ["English", "Hindi", "Punjabi"];
-    if (!validLangs.includes(language)) {
-      language = "English";
-    }
+    const langMap: Record<string, string> = {
+      en: "English",
+      hi: "Hindi",
+      pa: "Punjabi",
+      English: "English",
+      Hindi: "Hindi",
+      Punjabi: "Punjabi",
+    };
+    language = langMap[String(language || "")] || "English";
     
     let systemPrompt = `You are KisanSaathi AI, a friendly agricultural assistant for Indian farmers. You help with crop advice, cattle health, weather interpretation, government schemes, and market prices. Always: 
 1. Respond in the same language the farmer uses (Hindi, Punjabi, or English). The preferred language is currently: ${language}
@@ -48,31 +53,7 @@ router.post("/chat", aiLimiter, async (req, res) => {
     }
 
     let aiText = "";
-    if (isGroqEnabled()) {
-      try {
-        aiText = await generateGroqChat(systemPrompt, prompt, false);
-      } catch (groqError: any) {
-        console.error("Groq Chat Error, falling back to Gemini:", groqError.message || groqError);
-        if (isGeminiEnabled()) {
-          try {
-            const ai = initGemini();
-            const response = await ai.models.generateContent({
-              model: "gemini-2.5-flash",
-              contents: prompt,
-              config: {
-                systemInstruction: systemPrompt,
-              }
-            });
-            aiText = response.text || "";
-          } catch (geminiError: any) {
-            console.error("Gemini fallback Chat Error, using agricultural offline templates:", geminiError);
-            aiText = getFallbackChatResponse(prompt, language, role);
-          }
-        } else {
-          aiText = getFallbackChatResponse(prompt, language, role);
-        }
-      }
-    } else if (isGeminiEnabled()) {
+    if (isGeminiEnabled()) {
       try {
         const ai = initGemini();
         const response = await ai.models.generateContent({
@@ -129,51 +110,28 @@ router.post("/vision", aiLimiter, async (req, res) => {
       return;
     }
     
+    const langMap: Record<string, string> = {
+      en: "English",
+      hi: "Hindi",
+      pa: "Punjabi",
+      English: "English",
+      Hindi: "Hindi",
+      Punjabi: "Punjabi",
+    };
+    const resolvedLang = langMap[String(language || "")] || "English";
+
     let systemPrompt = `You are an agricultural expert. Analyse this crop image.
 Identify: 1) Crop type 2) Disease or pest if any 3) Severity (mild/moderate/severe) 4) Recommended treatment in simple language.
-Respond in JSON format: { "crop": "name", "disease": "name or none", "severity": "mild/moderate/severe/none", "treatment": "treatment steps", "prevention": "prevention tips" }. Output the values in ${language || 'English'}.`;
+Respond in JSON format: { "crop": "name", "disease": "name or none", "severity": "mild/moderate/severe/none", "treatment": "treatment steps", "prevention": "prevention tips" }. Output the values in ${resolvedLang}.`;
 
     if (role === 'consumer') {
       systemPrompt = `You are an expert on organic produce and Indian agriculture. Analyze this image of farm produce or food.
 Identify: 1) Produce/Item name 2) Freshness/Quality indicators 3) Nutritional benefits 4) Suggested recipe or usage.
-Respond in JSON format: { "crop": "name", "disease": "freshness status", "severity": "quality score out of 10", "treatment": "nutritional benefits", "prevention": "suggested recipe/usage" }. Output the values in ${language || 'English'}.`;
+Respond in JSON format: { "crop": "name", "disease": "freshness status", "severity": "quality score out of 10", "treatment": "nutritional benefits", "prevention": "suggested recipe/usage" }. Output the values in ${resolvedLang}.`;
     }
 
     let parsed = {};
-    if (isGroqEnabled()) {
-      try {
-        const aiText = await generateGroqVision(systemPrompt, base64Data, mimeType);
-        parsed = JSON.parse(aiText || '{}');
-      } catch (groqError: any) {
-        console.error("Groq Vision Error, falling back to Gemini:", groqError.message || groqError);
-        if (isGeminiEnabled()) {
-          try {
-            const ai = initGemini();
-            const response = await ai.models.generateContent({
-              model: "gemini-2.5-flash",
-              contents: [
-                {
-                  inlineData: {
-                    data: base64Data,
-                    mimeType: mimeType
-                  }
-                },
-                systemPrompt
-              ],
-              config: {
-                responseMimeType: "application/json",
-              }
-            });
-            parsed = JSON.parse(response.text || '{}');
-          } catch (geminiError: any) {
-            console.error("Gemini fallback Vision Error, using local fallback:", geminiError);
-            parsed = getFallbackVisionResponse(language, role);
-          }
-        } else {
-          parsed = getFallbackVisionResponse(language, role);
-        }
-      }
-    } else if (isGeminiEnabled()) {
+    if (isGeminiEnabled()) {
       try {
         const ai = initGemini();
         const response = await ai.models.generateContent({

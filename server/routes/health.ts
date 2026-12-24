@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { isGroqEnabled, isGeminiEnabled } from "../services/ai";
+import { isGeminiEnabled } from "../services/ai";
 import { createErrorResponse } from "../utils/errors";
 
 const router = Router();
@@ -8,7 +8,6 @@ router.get("/health", async (req, res) => {
   try {
     res.json({
       status: "ok",
-      groq: isGroqEnabled(),
       gemini: isGeminiEnabled(),
       weather: !!process.env.OPENWEATHER_API_KEY,
       market: !!process.env.DATAGOVIN_API_KEY,

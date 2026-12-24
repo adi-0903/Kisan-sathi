@@ -115,7 +115,7 @@ function PageWrapper({ children }: { children: React.ReactNode }) {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10 }}
       transition={{ duration: 0.2 }}
-      className={`${showNav ? 'pb-32' : 'pb-0'} max-w-md mx-auto bg-background dark:bg-[#121212] min-h-screen relative shadow-2xl shadow-gray-200/50 dark:shadow-gray-900/50`}
+      className={`${showNav ? 'pb-32' : 'pb-0'} max-w-md mx-auto bg-background dark:bg-[#121212] min-h-[100dvh] relative shadow-2xl shadow-gray-200/50 dark:shadow-gray-900/50`}
     >
       {children}
     </motion.div>
@@ -184,7 +184,7 @@ function InnerApp() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+      <div className="min-h-[100dvh] bg-gray-50 dark:bg-gray-900 overflow-hidden">
         <AnimatePresence mode="wait">
           <Routes location={location}>
             <Route path="/register" element={<PageWrapper><RegisterScreen /></PageWrapper>} />

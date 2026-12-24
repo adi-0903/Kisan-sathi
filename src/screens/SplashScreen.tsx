@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Tractor, Leaf, Sun, CloudRain, Droplets } from 'lucide-react';
-import { BrandLogo } from '../components/BrandLogo';
+import { motion } from 'motion/react';
+import { Leaf } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { KisanEmblem } from '../components/auth/AuthIllustrations';
 
 export function SplashScreen() {
+  const { t } = useTranslation();
   const [stage, setStage] = useState(0);
 
   useEffect(() => {
-    const timer1 = setTimeout(() => setStage(1), 300);
-    const timer2 = setTimeout(() => setStage(2), 1200);
+    const timer1 = setTimeout(() => setStage(1), 220);
+    const timer2 = setTimeout(() => setStage(2), 900);
     return () => {
       clearTimeout(timer1);
       clearTimeout(timer2);
@@ -16,138 +18,72 @@ export function SplashScreen() {
   }, []);
 
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#0B4A30] via-[#05291A] to-[#02100A] text-white overflow-hidden shadow-2xl relative shadow-black/50">
-      {/* Texture Overlay */}
-      <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(#ffffff 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
-      
-      {/* Dynamic Background */}
-      <motion.div 
-        initial={{ scale: 0, opacity: 0 }}
-        animate={{ scale: 1, opacity: 0.2 }}
-        transition={{ duration: 1.5, ease: "easeOut" }}
-        className="absolute top-[-10%] right-[-10%] w-72 h-72 rounded-full bg-gradient-to-br from-yellow-300 to-[#10B981] blur-[80px] pointer-events-none"
-      />
-      <motion.div 
-        initial={{ scale: 0, opacity: 0 }}
-        animate={{ scale: 1, opacity: 0.15 }}
-        transition={{ duration: 1.5, ease: "easeOut", delay: 0.2 }}
-        className="absolute bottom-[-10%] left-[-10%] w-80 h-80 rounded-full bg-gradient-to-tr from-[#10B981] to-emerald-300 blur-[80px] pointer-events-none"
+    <div className="w-full h-full flex flex-col justify-between bg-[#05291A] text-white overflow-hidden relative shadow-2xl shadow-black/50">
+      {/* Full-bleed background illustration */}
+      <motion.img
+        src="/images/splash-bg.jpg"
+        alt="Kisan Saathi sunrise farmland"
+        initial={{ scale: 1.06, opacity: 0.9 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ duration: 1.4, ease: 'easeOut' }}
+        className="absolute inset-0 w-full h-full object-cover object-bottom pointer-events-none select-none"
       />
 
-      {/* Floating environment elements */}
-      <motion.div
-        initial={{ y: 150, x: -80, opacity: 0, rotate: -45 }}
-        animate={{ y: -50, x: -20, opacity: [0, 0.15, 0], rotate: -20 }}
-        transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute bottom-10 left-10 pointer-events-none"
-      >
-        <Leaf size={40} className="text-[#10B981]" />
-      </motion.div>
-      <motion.div
-        initial={{ y: 200, x: 80, opacity: 0, rotate: 45 }}
-        animate={{ y: -80, x: 40, opacity: [0, 0.1, 0], rotate: 80 }}
-        transition={{ duration: 6, repeat: Infinity, delay: 1.5, ease: "easeInOut" }}
-        className="absolute bottom-0 right-10 pointer-events-none"
-      >
-        <Leaf size={32} className="text-[#34D399]" />
-      </motion.div>
+      {/* Subtle top & bottom gradient scrims for crisp text readability */}
+      <div className="absolute inset-x-0 top-0 h-[55%] bg-gradient-to-b from-[#042416]/70 via-[#042416]/25 to-transparent pointer-events-none" />
+      <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#02150D]/90 via-[#02150D]/45 to-transparent pointer-events-none" />
 
-      {/* Main Logo Container */}
-      <div className="relative z-10 flex flex-col items-center justify-center mb-8 h-48">
-        <AnimatePresence>
-          {stage >= 1 && (
-            <motion.div
-              initial={{ scale: 0, rotate: -45, opacity: 0 }}
-              animate={{ 
-                scale: 1, 
-                rotate: 0, 
-                opacity: 1
-              }}
-              transition={{ 
-                duration: 0.8,
-                type: "spring",
-                bounce: 0.5
-              }}
-              className="z-10"
-            >
-              <BrandLogo size={128} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <AnimatePresence>
-          {stage >= 2 && (
-             <motion.div
-               initial={{ scale: 0, y: 10, opacity: 0 }}
-               animate={{ scale: 1, y: 0, opacity: 1 }}
-               transition={{ type: "spring", stiffness: 300, damping: 20 }}
-               className="absolute -bottom-4 bg-gradient-to-r from-[#047857] to-[#065F46] text-white px-4 py-1.5 rounded-full text-xs font-bold shadow-lg shadow-black/20 flex items-center space-x-1.5 border border-[#10B981]/50"
-             >
-               <Leaf size={14} className="fill-current text-[#34D399]" />
-               <span className="uppercase tracking-widest text-[10px]">Smart Farm</span>
-             </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Text Reveal */}
-      <div className="h-20 flex flex-col items-center justify-center relative">
-         <AnimatePresence>
-           {stage >= 1 && (
-             <motion.div className="flex overflow-hidden">
-               {"KisanSaathi".split('').map((char, index) => {
-                 const isSaathi = index >= 5;
-                 return (
-                   <motion.span
-                     key={index}
-                     initial={{ y: 50, opacity: 0 }}
-                     animate={{ y: 0, opacity: 1 }}
-                     transition={{
-                       duration: 0.5,
-                       delay: 0.4 + index * 0.05,
-                       type: "spring",
-                       damping: 12,
-                       stiffness: 200
-                     }}
-                     className={`text-[2.75rem] font-extrabold tracking-tight ${isSaathi ? 'text-yellow-400' : 'text-white'} drop-shadow-sm`}
-                   >
-                     {char}
-                   </motion.span>
-                 );
-               })}
-             </motion.div>
-           )}
-         </AnimatePresence>
-         
-         <AnimatePresence>
-            {stage >= 2 && (
-               <motion.div
-                 initial={{ opacity: 0, y: 10 }}
-                 animate={{ opacity: 1, y: 0 }}
-                 transition={{ duration: 0.8, delay: 0.3 }}
-                 className="flex items-center space-x-2 mt-2 text-emerald-100 font-medium tracking-wide text-sm"
-               >
-                 <Droplets size={14} className="text-blue-300" />
-                 <span>Empowering Every Harvest</span>
-                 <CloudRain size={14} className="text-gray-300" />
-               </motion.div>
-            )}
-         </AnimatePresence>
-      </div>
-
-      {/* Loading bar progress */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 1 }}
-        className="absolute bottom-12 w-48 h-1 bg-white/20 rounded-full overflow-hidden"
-      >
+      {/* Top Logo, Title & Tagline (positioned in the upper emerald sky) */}
+      <div className="relative z-10 flex flex-col items-center px-6 pt-14 sm:pt-16">
         <motion.div
-          initial={{ x: "-100%" }}
-          animate={{ x: "0%" }}
-          transition={{ duration: 1.5, delay: 1, ease: "easeInOut" }}
-          className="h-full bg-gradient-to-r from-yellow-300 via-yellow-400 to-green-400 w-full"
-        />
+          initial={{ scale: 0.65, opacity: 0, y: 12 }}
+          animate={{ scale: 1, opacity: 1, y: 0 }}
+          transition={{ duration: 0.65, type: 'spring', bounce: 0.38 }}
+        >
+          <KisanEmblem size={126} className="drop-shadow-[0_12px_28px_rgba(253,224,71,0.3)]" />
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={stage >= 1 ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }}
+          transition={{ duration: 0.55 }}
+          className="mt-4 text-center"
+        >
+          <div className="relative inline-flex items-start">
+            <h1 className="text-[2.75rem] leading-[0.95] font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
+              Kisan
+              <span className="block text-amber-400">Saathi</span>
+            </h1>
+            <Leaf
+              size={22}
+              className="absolute -right-6 bottom-6 text-lime-400 fill-lime-400/90 rotate-12 drop-shadow-md"
+            />
+          </div>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, scaleX: 0.85 }}
+          animate={stage >= 2 ? { opacity: 1, scaleX: 1 } : { opacity: 0, scaleX: 0.85 }}
+          transition={{ duration: 0.55 }}
+          className="mt-3.5 flex items-center gap-2.5 text-emerald-50/95 text-xs sm:text-sm font-semibold tracking-wide drop-shadow-[0_1px_6px_rgba(0,0,0,0.5)]"
+        >
+          <span className="w-6 h-px bg-emerald-200/60" />
+          <span>{t('auth_tagline', 'Har Kisan Ka Smart Saathi')}</span>
+          <span className="w-6 h-px bg-emerald-200/60" />
+        </motion.div>
+      </div>
+
+      {/* Bottom Circular Loader */}
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.5, duration: 0.5 }}
+        className="relative z-10 pb-8 flex flex-col items-center gap-2.5 px-4 text-center"
+      >
+        <div className="w-8 h-8 rounded-full border-[3px] border-white/30 border-t-amber-300 animate-spin drop-shadow-sm" />
+        <p className="text-xs font-medium tracking-wide text-emerald-50/95 drop-shadow-[0_1px_6px_rgba(0,0,0,0.65)]">
+          {t('loading_partner', 'Loading your smart farming partner...')}
+        </p>
       </motion.div>
     </div>
   );

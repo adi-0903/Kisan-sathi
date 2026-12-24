@@ -69,10 +69,10 @@ export const getFallbackChatResponse = (prompt: string, language: string, role?:
   }
 
   const configMsg = isHi 
-    ? `\n\n(⚠️ ऑफ़लाइन डेमो मोड: लाइव AI प्रतिक्रियाओं के लिए, कृपया अपने AI Studio सेटिंग्स/सीक्रेट्स पैनल में GROQ_API_KEY या GEMINI_API_KEY सेट करें।)`
+    ? `\n\n(⚠️ ऑफ़लाइन डेमो मोड: लाइव AI प्रतिक्रियाओं के लिए, कृपया अपनी सेटिंग्स/एनवायरनमेंट में GEMINI_API_KEY सेट करें।)`
     : isPb
-    ? `\n\n(⚠️ ਔਫਲਾਈਨ ਡੈਮੋ ਮੋਡ: ਲਾਈਵ AI ਪ੍ਰਤੀਕਿਰਿਆਵਾਂ ਲਈ, ਕਿਰਪਾ ਕਰਕੇ ਆਪਣੇ AI Studio ਸੈਟਿੰਗਜ਼/ਸੀਕਰੇਟਸ ਪੈਨਲ ਵਿੱਚ GROQ_API_KEY ਜਾਂ GEMINI_API_KEY ਸੈੱਟ ਕਰੋ।)`
-    : `\n\n(⚠️ Offline Demo Mode: To activate live AI responses, please configure your GROQ_API_KEY or GEMINI_API_KEY in the Secrets panel of your AI Studio workspace/published app!)`;
+    ? `\n\n(⚠️ ਔਫਲਾਈਨ ਡੈਮੋ ਮੋਡ: ਲਾਈਵ AI ਪ੍ਰਤੀਕਿਰਿਆਵਾਂ ਲਈ, ਕਿਰਪਾ ਕਰਕੇ ਆਪਣੀ ਸੈਟਿੰਗਜ਼/ਐਨਵਾਇਰਨਮੈਂਟ ਵਿੱਚ GEMINI_API_KEY ਸੈੱਟ ਕਰੋ।)`
+    : `\n\n(⚠️ Offline Demo Mode: To activate live AI responses, please configure your GEMINI_API_KEY in your environment!)`;
 
   return text + configMsg;
 };
@@ -88,7 +88,7 @@ export const getFallbackVisionResponse = (language: string, role?: string): any 
         disease: "उत्कृष्ट ताजगी और गुणवत्ता",
         severity: "9/10",
         treatment: "इन ताजी सब्जियों में भरपूर मात्रा में विटामिन्स, आयरन और एंटीऑक्सिडेंट्स होते हैं जो इम्युनिटी बूस्ट करते हैं।",
-        prevention: "उपयोग करने से पहले साफ पानी से अच्छी तरह धो लें। गीली सब्जियों को सुखाकर फ्रिज में रखें। (नोट: वास्तविक विश्लेषण के लिए कृपया सेटिंग्स में GROQ_API_KEY या GEMINI_API_KEY सेट करें!)"
+        prevention: "उपयोग करने से पहले साफ पानी से अच्छी तरह धो लें। गीली सब्जियों को सुखाकर फ्रिज में रखें। (नोट: वास्तविक विश्लेषण के लिए कृपया सेटिंग्स में GEMINI_API_KEY सेट करें!)"
       };
     } else if (isPb) {
       return {
@@ -96,7 +96,7 @@ export const getFallbackVisionResponse = (language: string, role?: string): any 
         disease: "ਸ਼ਾਨਦਾਰ ਤਾਜ਼ਗੀ ਅਤੇ ਗੁਣਵੱਤਾ",
         severity: "9/10",
         treatment: "ਇਹਨਾਂ ਤਾਜ਼ੀਆਂ ਸਬਜ਼ੀਆਂ ਵਿੱਚ ਭਰਪੂਰ ਮਾਤਰਾ ਵਿੱਚ ਵਿਟਾਮਿਨ, ਆਇਰਨ ਅਤੇ ਐਂਟੀਆਕਸੀਡੈਂਟ ਹੁੰਦੇ ਹਨ ਜੋ ਇਮਿਊਨਿਟੀ ਵਧਾਉਂਦੇ ਹਨ।",
-        prevention: "ਵਰਤੋਂ ਤੋਂ ਪਹਿਲਾਂ ਸਾਫ਼ ਪਾਣੀ ਨਾਲ ਚੰਗੀ ਤਰ੍ਹਾਂ ਧੋਵੋ। (ਨੋਟ: ਅਸਲ ਵਿਸ਼ਲੇਸ਼ਣ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਸੈਟਿੰਗਜ਼ ਵਿੱਚ GROQ_API_KEY ਜਾਂ GEMINI_API_KEY ਸੈੱਟ ਕਰੋ!)"
+        prevention: "ਵਰਤੋਂ ਤੋਂ ਪਹਿਲਾਂ ਸਾਫ਼ ਪਾਣੀ ਨਾਲ ਚੰਗੀ ਤਰ੍ਹਾਂ ਧੋਵੋ। (ਨੋਟ: ਅਸਲ ਵਿਸ਼ਲੇਸ਼ਣ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਸੈਟਿੰਗਜ਼ ਵਿੱਚ GEMINI_API_KEY ਸੈੱਟ ਕਰੋ!)"
       };
     } else {
       return {
@@ -104,7 +104,7 @@ export const getFallbackVisionResponse = (language: string, role?: string): any 
         disease: "Excellent Freshness & Quality",
         severity: "9/10",
         treatment: "These fresh green vegetables are packed with dietary fiber, essential vitamins A & C, iron, and rich antioxidants that boost immunity.",
-        prevention: "Wash thoroughly under clean running water before cooking. Pat dry and store in a ventilated container. (Note: To enable active image analysis, please configure GROQ_API_KEY or GEMINI_API_KEY in your settings!)"
+        prevention: "Wash thoroughly under clean running water before cooking. Pat dry and store in a ventilated container. (Note: To enable active image analysis, please configure GEMINI_API_KEY in your settings!)"
       };
     }
   } else {
@@ -115,7 +115,7 @@ export const getFallbackVisionResponse = (language: string, role?: string): any 
         disease: "अगेती झुलसा रोग (Early Blight) का संदेह",
         severity: "मध्यम (Moderate)",
         treatment: "1. प्रभावित निचली पत्तियों को तुरंत हटा दें। 2. नीम का तेल या कॉपर ऑक्सीक्लोराइड का छिड़काव करें। 3. जैविक खाद का उपयोग बढ़ाएं।",
-        prevention: "पौधों के बीच उचित दूरी रखें, ऊपर से पानी देने से बचें और फसल चक्र अपनाएं। (नोट: लाइव डायग्नोसिस सक्रिय करने के लिए कृपया सेटिंग्स में GROQ_API_KEY या GEMINI_API_KEY सेट करें!)"
+        prevention: "पौधों के बीच उचित दूरी रखें, ऊपर से पानी देने से बचें और फसल चक्र अपनाएं। (नोट: लाइव डायग्नोसिस सक्रिय करने के लिए कृपया सेटिंग्स में GEMINI_API_KEY सेट करें!)"
       };
     } else if (isPb) {
       return {
@@ -123,7 +123,7 @@ export const getFallbackVisionResponse = (language: string, role?: string): any 
         disease: "ਅਗੇਤਾ ਝੁਲਸ ਰੋਗ (Early Blight) ਦਾ ਖਦਸ਼ਾ",
         severity: "ਦਰਮਿਆਨੀ (Moderate)",
         treatment: "1. ਪ੍ਰਭਾਵਿਤ ਹੇਠਲੇ ਪੱਤੇ ਤੁਰੰਤ ਹਟਾ ਦਿਓ। 2. ਨਿੰਮ ਦੇ ਤੇਲ ਜਾਂ ਕਾਪਰ ਆਕਸੀਕਲੋਰਾਈਡ ਦਾ ਛਿੜਕਾਅ ਕਰੋ।",
-        prevention: "ਪੌਦਿਆਂ ਵਿਚਕਾਰ ਉਚਿਤ ਦੂਰੀ ਰੱਖੋ, ਉੱਪਰੋਂ ਪਾਣੀ ਦੇਣ ਤੋਂ ਬਚੋ। (ਨੋਟ: ਲਾਈਵ ਡਾਇਗਨੋਸਿਸ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਸੈਟਿੰਗਜ਼ ਵਿੱਚ GROQ_API_KEY ਜਾਂ GEMINI_API_KEY ਸੈੱਟ ਕਰੋ!)"
+        prevention: "ਪੌਦਿਆਂ ਵਿਚਕਾਰ ਉਚਿਤ ਦੂਰੀ ਰੱਖੋ, ਉੱਪਰੋਂ ਪਾਣੀ ਦੇਣ ਤੋਂ ਬਚੋ। (ਨੋਟ: ਲਾਈਵ ਡਾਇਗਨੋਸਿਸ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਸੈਟਿੰਗਜ਼ ਵਿੱਚ GEMINI_API_KEY ਸੈੱਟ ਕਰੋ!)"
       };
     } else {
       return {
@@ -131,7 +131,7 @@ export const getFallbackVisionResponse = (language: string, role?: string): any 
         disease: "Suspected Early Blight (Fungal Infection)",
         severity: "Moderate",
         treatment: "1. Prune and remove the affected lower leaves to stop fungal spore spread. 2. Apply a copper-based fungicide or Neem Oil spray (1500 PPM). 3. Avoid water accumulation around roots.",
-        prevention: "Ensure proper spacing for air circulation, avoid overhead watering, and apply mulch to prevent soil splashing. (Note: To enable active crop diagnosis, please configure GROQ_API_KEY or GEMINI_API_KEY in your settings!)"
+        prevention: "Ensure proper spacing for air circulation, avoid overhead watering, and apply mulch to prevent soil splashing. (Note: To enable active crop diagnosis, please configure GEMINI_API_KEY in your settings!)"
       };
     }
   }

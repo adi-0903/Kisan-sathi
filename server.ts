@@ -13,13 +13,16 @@ import marketRoutes from "./server/routes/market";
 import otpRoutes from "./server/routes/otp";
 import locationsRoutes from "./server/routes/locations";
 import authRoutes from "./server/routes/auth";
+import { createPool, db } from "./src/db/index";
+import { neonTestTable } from "./src/db/schema";
 
 console.log("=== KisaniSaathi Server Startup ===");
 const envVars = [
-  { key: "GROQ_API_KEY", required: false },
   { key: "GEMINI_API_KEY", required: false },
   { key: "OPENWEATHER_API_KEY", required: false },
   { key: "DATAGOVIN_API_KEY", required: false },
+  { key: "BREVO_API_KEY", required: false },
+  { key: "FAST2SMS_API_KEY", required: false },
 ];
 
 envVars.forEach(({ key, required }) => {
@@ -27,20 +30,18 @@ envVars.forEach(({ key, required }) => {
   console.log(`| ${key.padEnd(25)} | ${isSet ? "✅ SET" : (required ? "❌ MISSING" : "⚠️ MISSING (Mock Fallback)")} |`);
 });
 
-const isGroqSet = !!process.env.GROQ_API_KEY;
 const isGeminiSet = !!process.env.GEMINI_API_KEY;
-if (!isGroqSet && !isGeminiSet) {
-  console.error("\nCRITICAL: Either GROQ_API_KEY or GEMINI_API_KEY must be set for full AI functionality.");
+if (!isGeminiSet) {
+  console.error("\nCRITICAL: GEMINI_API_KEY must be set for full AI functionality.");
 }
 console.log("===================================\n");
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   // Initialize and verify Neon DB table exists
   try {
-    const { createPool } = await import("./src/db/index.js");
     const pool = createPool();
     await pool.query(`
       CREATE TABLE IF NOT EXISTS app_data (
@@ -92,9 +93,6 @@ async function startServer() {
   // Neon DB Test Route
   app.get("/api/test-neon", async (req, res) => {
     try {
-      const { db } = await import("./src/db/index.js");
-      const { neonTestTable } = await import("./src/db/schema.js");
-      
       await db.insert(neonTestTable).values({
         message: `Test message ${new Date().toISOString()}`
       });

@@ -118,12 +118,12 @@ export function InstallAppScreen() {
           <motion.div 
             initial={{ scale: 0.9, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            className="w-24 h-24 mx-auto rounded-3xl bg-gradient-to-br from-[#062416] to-[#0b3c25] border-2 border-emerald-500/50 shadow-2xl flex items-center justify-center p-1"
+            className="w-24 h-24 mx-auto flex items-center justify-center"
           >
             <img 
-              src="/icon.svg" 
+              src="/images/logo.png" 
               alt="Kisan Saathi Icon" 
-              className="w-20 h-20 object-contain rounded-2xl"
+              className="w-full h-full object-contain drop-shadow-[0_6px_18px_rgba(253,224,71,0.3)]"
               referrerPolicy="no-referrer"
             />
           </motion.div>

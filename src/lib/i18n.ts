@@ -106,7 +106,47 @@ const resources = {
       "logistics_title": "Logistics & Transport",
       "shop_title": "Agri Input Store",
       "check_eligibility": "Check Eligibility & Apply",
-      "eligibility_highlights": "Eligibility Highlights"
+      "eligibility_highlights": "Eligibility Highlights",
+      "auth_tagline": "Har Kisan Ka Smart Saathi",
+      "loading_partner": "Loading your smart farming partner...",
+      "security_pin_tab": "Security PIN",
+      "sms_otp_tab": "Email OTP",
+      "login_to_account": "Login to Your Account",
+      "login_secure_sub": "Access your farm data securely",
+      "data_encrypted": "Your data is encrypted & private",
+      "or_divider": "OR",
+      "login_with_mobile": "Login with Email OTP",
+      "dont_have_account": "Don't have an account?",
+      "create_account_cta": "Create Account",
+      "choose_your_role": "Choose Your Role",
+      "choose_role_sub": "Tell us how you want to use Kisan Saathi",
+      "role_farmer": "Farmer",
+      "role_farmer_desc": "Manage crops, dairy & sell direct",
+      "role_consumer": "Consumer",
+      "role_consumer_desc": "Buy fresh local produce & subscribe",
+      "step_role_phone": "Role & Area",
+      "next_step": "Next Step",
+      "step_verify_otp": "Verify OTP",
+      "step_pin_farm": "Set PIN & Farm",
+      "enter_your_pincode": "Enter Your Pincode",
+      "pincode_hint": "Type 6 digits for automatic location lookup",
+      "select_village_town": "Select Village / Town",
+      "edit": "Edit",
+      "done": "Done",
+      "send_verification_otp": "Send Verification Code",
+      "sending_otp": "Sending OTP...",
+      "verify_and_continue": "Verify & Continue",
+      "verify_and_login": "Verify & Login",
+      "verifying": "Verifying...",
+      "resend_otp": "Resend OTP",
+      "resend_in": "Resend in {{count}}s",
+      "change_phone": "Change Phone Number",
+      "set_4digit_pin": "Set 4-Digit Security PIN",
+      "pin_helper": "Use this PIN for quick login anytime",
+      "enter_4digit_pin": "Enter 4-Digit PIN",
+      "optional_label": "Optional",
+      "enter_otp_sent_to": "We've sent a 6-digit code to",
+      "phone_verified": "Email Verified"
     }
   },
   hi: {
@@ -213,7 +253,47 @@ const resources = {
       "logistics_title": "परिवहन",
       "shop_title": "कृषि स्टोर",
       "check_eligibility": "पात्रता जांचें और आवेदन करें",
-      "eligibility_highlights": "पात्रता की मुख्य बातें"
+      "eligibility_highlights": "पात्रता की मुख्य बातें",
+      "auth_tagline": "हर किसान का स्मार्ट साथी",
+      "loading_partner": "आपका स्मार्ट खेती साथी लोड हो रहा है...",
+      "security_pin_tab": "सुरक्षा PIN",
+      "sms_otp_tab": "Email OTP",
+      "login_to_account": "अपने खाते में लॉगिन करें",
+      "login_secure_sub": "अपने खेत का डेटा सुरक्षित रूप से देखें",
+      "data_encrypted": "आपका डेटा एन्क्रिप्टेड और निजी है",
+      "or_divider": "या",
+      "login_with_mobile": "ईमेल OTP से लॉगिन करें",
+      "dont_have_account": "खाता नहीं है?",
+      "create_account_cta": "खाता बनाएँ",
+      "choose_your_role": "अपनी भूमिका चुनें",
+      "choose_role_sub": "बताएँ आप किसान साथी का उपयोग कैसे करना चाहते हैं",
+      "role_farmer": "किसान",
+      "role_farmer_desc": "फसल, डेयरी प्रबंधित करें और सीधे बेचें",
+      "role_consumer": "उपभोक्ता",
+      "role_consumer_desc": "ताज़ा स्थानीय उत्पाद खरीदें",
+      "step_role_phone": "भूमिका और क्षेत्र",
+      "next_step": "अगला चरण",
+      "step_verify_otp": "OTP जांचें",
+      "step_pin_farm": "PIN और खेत",
+      "enter_your_pincode": "अपना पिनकोड दर्ज करें",
+      "pincode_hint": "ऑटो लोकेशन के लिए 6 अंक लिखें",
+      "select_village_town": "गाँव / कस्बा चुनें",
+      "edit": "बदलें",
+      "done": "हो गया",
+      "send_verification_otp": "सत्यापन कोड भेजें",
+      "sending_otp": "OTP भेजा जा रहा है...",
+      "verify_and_continue": "सत्यापित करें और आगे बढ़ें",
+      "verify_and_login": "सत्यापित करें और लॉगिन करें",
+      "verifying": "जांच हो रही है...",
+      "resend_otp": "OTP दोबारा भेजें",
+      "resend_in": "{{count}} सेकंड में दोबारा भेजें",
+      "change_phone": "फ़ोन नंबर बदलें",
+      "set_4digit_pin": "4-अंकों का सुरक्षा PIN सेट करें",
+      "pin_helper": "तेज़ लॉगिन के लिए इस PIN का उपयोग करें",
+      "enter_4digit_pin": "4-अंकों का PIN दर्ज करें",
+      "optional_label": "वैकल्पिक",
+      "enter_otp_sent_to": "हमने 6-अंकों का कोड भेजा है",
+      "phone_verified": "ईमेल सत्यापित"
     }
   },
   pa: {
@@ -320,20 +400,70 @@ const resources = {
       "logistics_title": "ਟਰਾਂਸਪੋਰਟ",
       "shop_title": "ਖੇਤੀ ਸਟੋਰ",
       "check_eligibility": "ਯੋਗਤਾ ਚੈੱਕ ਕਰੋ ਅਤੇ ਅਪਲਾਈ ਕਰੋ",
-      "eligibility_highlights": "ਯੋਗਤਾ ਦੀਆਂ ਮੁੱਖ ਗੱਲਾਂ"
+      "eligibility_highlights": "ਯੋਗਤਾ ਦੀਆਂ ਮੁੱਖ ਗੱਲਾਂ",
+      "auth_tagline": "ਹਰ ਕਿਸਾਨ ਦਾ ਸਮਾਰਟ ਸਾਥੀ",
+      "loading_partner": "ਤੁਹਾਡਾ ਸਮਾਰਟ ਖੇਤੀ ਸਾਥੀ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ...",
+      "security_pin_tab": "ਸੁਰੱਖਿਆ PIN",
+      "sms_otp_tab": "Email OTP",
+      "login_to_account": "ਆਪਣੇ ਖਾਤੇ ਵਿੱਚ ਲਾਗਇਨ ਕਰੋ",
+      "login_secure_sub": "ਆਪਣੇ ਖੇਤ ਦਾ ਡਾਟਾ ਸੁਰੱਖਿਅਤ ਢੰਗ ਨਾਲ ਵੇਖੋ",
+      "data_encrypted": "ਤੁਹਾਡਾ ਡਾਟਾ ਐਨਕ੍ਰਿਪਟਡ ਅਤੇ ਨਿੱਜੀ ਹੈ",
+      "or_divider": "ਜਾਂ",
+      "login_with_mobile": "ਈਮੇਲ OTP ਨਾਲ ਲਾਗਇਨ ਕਰੋ",
+      "dont_have_account": "ਖਾਤਾ ਨਹੀਂ ਹੈ?",
+      "create_account_cta": "ਖਾਤਾ ਬਣਾਓ",
+      "choose_your_role": "ਆਪਣੀ ਭੂਮਿਕਾ ਚੁਣੋ",
+      "choose_role_sub": "ਦੱਸੋ ਤੁਸੀਂ ਕਿਸਾਨ ਸਾਥੀ ਦੀ ਵਰਤੋਂ ਕਿਵੇਂ ਕਰਨਾ ਚਾਹੁੰਦੇ ਹੋ",
+      "role_farmer": "ਕਿਸਾਨ",
+      "role_farmer_desc": "ਫਸਲ, ਡੇਅਰੀ ਸੰਭਾਲੋ ਅਤੇ ਸਿੱਧਾ ਵੇਚੋ",
+      "role_consumer": "ਖਪਤਕਾਰ",
+      "role_consumer_desc": "ਤਾਜ਼ੇ ਸਥਾਨਕ ਉਤਪਾਦ ਖਰੀਦੋ",
+      "step_role_phone": "ਭੂਮਿਕਾ ਤੇ ਖੇਤਰ",
+      "next_step": "ਅਗਲਾ ਕਦਮ",
+      "step_verify_otp": "OTP ਜਾਂਚੋ",
+      "step_pin_farm": "PIN ਤੇ ਖੇਤ",
+      "enter_your_pincode": "ਆਪਣਾ ਪਿੰਨਕੋਡ ਦਰਜ ਕਰੋ",
+      "pincode_hint": "ਆਟੋ ਲੋਕੇਸ਼ਨ ਲਈ 6 ਅੰਕ ਲਿਖੋ",
+      "select_village_town": "ਪਿੰਡ / ਸ਼ਹਿਰ ਚੁਣੋ",
+      "edit": "ਬਦਲੋ",
+      "done": "ਹੋ ਗਿਆ",
+      "send_verification_otp": "ਤਸਦੀਕ ਕੋਡ ਭੇਜੋ",
+      "sending_otp": "OTP ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ...",
+      "verify_and_continue": "ਤਸਦੀਕ ਕਰੋ ਤੇ ਅੱਗੇ ਵਧੋ",
+      "verify_and_login": "ਤਸਦੀਕ ਕਰੋ ਤੇ ਲਾਗਇਨ ਕਰੋ",
+      "verifying": "ਜਾਂਚ ਹੋ ਰਹੀ ਹੈ...",
+      "resend_otp": "OTP ਦੁਬਾਰਾ ਭੇਜੋ",
+      "resend_in": "{{count}} ਸਕਿੰਟਾਂ ਵਿੱਚ ਦੁਬਾਰਾ ਭੇਜੋ",
+      "change_phone": "ਫੋਨ ਨੰਬਰ ਬਦਲੋ",
+      "set_4digit_pin": "4-ਅੰਕਾਂ ਦਾ ਸੁਰੱਖਿਆ PIN ਸੈੱਟ ਕਰੋ",
+      "pin_helper": "ਤੇਜ਼ ਲਾਗਇਨ ਲਈ ਇਸ PIN ਦੀ ਵਰਤੋਂ ਕਰੋ",
+      "enter_4digit_pin": "4-ਅੰਕਾਂ ਦਾ PIN ਦਰਜ ਕਰੋ",
+      "optional_label": "ਵਿਕਲਪਿਕ",
+      "enter_otp_sent_to": "ਅਸੀਂ 6-ਅੰਕਾਂ ਦਾ ਕੋਡ ਭੇਜਿਆ ਹੈ",
+      "phone_verified": "ਈਮੇਲ ਤਸਦੀਕ ਹੋ ਗਈ"
     }
   }
 };
+
+const savedLang = typeof window !== 'undefined' ? localStorage.getItem('ks_lang') : null;
 
 i18n
   .use(initReactI18next)
   .init({
     resources,
-    lng: "en", // default language
+    lng: savedLang && ['en', 'hi', 'pa'].includes(savedLang) ? savedLang : "en",
     fallbackLng: "en",
     interpolation: {
       escapeValue: false
     }
   });
+
+if (typeof window !== 'undefined') {
+  i18n.on('languageChanged', (lng) => {
+    try {
+      localStorage.setItem('ks_lang', lng);
+    } catch (_) {}
+  });
+}
 
 export default i18n;
