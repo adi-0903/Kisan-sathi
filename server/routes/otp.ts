@@ -141,59 +141,65 @@ router.get("/firebase-config", (_req, res) => {
 });
 
 // Verify a Firebase Phone Auth ID token via Identity Toolkit REST API
-router.post("/verify-firebase-token", otpVerifyLimiter, async (req, res) => {
-  try {
-    const { idToken, phone } = req.body ?? {};
-    if (!idToken || typeof idToken !== "string") {
-      return res.status(400).json({ error: "Firebase ID token is required." });
-    }
-
-    const config = getFirebaseWebConfig();
-    if (!config) {
-      return res.status(503).json({
-        error: "Firebase Phone Auth is not configured on the server.",
-      });
-    }
-
-    const lookupRes = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(config.apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
+router.post("/verify-firebase-token", otpVerifyLimiter, (req, res) => {
+  void (async () => {
+    try {
+      const { idToken, phone } = req.body ?? {};
+      if (!idToken || typeof idToken !== "string") {
+        return res.status(400).json({ error: "Firebase ID token is required." });
       }
-    );
 
-    const lookupData: any = await lookupRes.json().catch(() => ({}));
-    if (!lookupRes.ok || !Array.isArray(lookupData?.users) || lookupData.users.length === 0) {
-      return res.status(401).json({
-        error: lookupData?.error?.message || "Invalid or expired Firebase phone verification.",
+      const config = getFirebaseWebConfig();
+      if (!config) {
+        return res.status(503).json({
+          error: "Firebase Phone Auth is not configured on the server.",
+        });
+      }
+
+      const lookupRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(config.apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken }),
+        }
+      );
+
+      const lookupData = (await lookupRes.json().catch(() => ({}))) as {
+        users?: Array<{ phoneNumber?: string; localId?: string }>;
+        error?: { message?: string };
+      };
+      if (!lookupRes.ok || !Array.isArray(lookupData.users) || lookupData.users.length === 0) {
+        return res.status(401).json({
+          error: lookupData.error?.message || "Invalid or expired Firebase phone verification.",
+        });
+      }
+
+      const user = lookupData.users[0];
+      const verifiedPhone = normalizePhone(String(user?.phoneNumber || ""));
+      if (!verifiedPhone) {
+        return res.status(400).json({ error: "No verified phone number found in Firebase token." });
+      }
+
+      if (phone && normalizePhone(String(phone)) !== verifiedPhone) {
+        return res.status(400).json({
+          error: "Verified phone number does not match the number entered.",
+        });
+      }
+
+      return res.json({
+        success: true,
+        channel: "sms",
+        phoneNumber: verifiedPhone,
+        firebaseUid: user.localId,
+        message: "Phone verified successfully!",
       });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("Error in /api/otp/verify-firebase-token:", msg);
+      return res.status(500).json({ error: "Failed to verify Firebase phone token." });
     }
-
-    const user = lookupData.users[0];
-    const verifiedPhone = normalizePhone(String(user?.phoneNumber || ""));
-    if (!verifiedPhone) {
-      return res.status(400).json({ error: "No verified phone number found in Firebase token." });
-    }
-
-    if (phone && normalizePhone(String(phone)) !== verifiedPhone) {
-      return res.status(400).json({
-        error: "Verified phone number does not match the number entered.",
-      });
-    }
-
-    return res.json({
-      success: true,
-      channel: "sms",
-      phoneNumber: verifiedPhone,
-      firebaseUid: user.localId,
-      message: "Phone verified successfully!",
-    });
-  } catch (err: any) {
-    console.error("Error in /api/otp/verify-firebase-token:", err?.message || err);
-    return res.status(500).json({ error: "Failed to verify Firebase phone token." });
-  }
+  })();
 });
 
 async function sendBrevoEmailOtp(

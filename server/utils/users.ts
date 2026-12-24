@@ -55,8 +55,7 @@ export function isValidEmailFormat(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-export function stripSensitiveUserFields<T extends Record<string, any>>(userData: T): Omit<T, "pin"> {
-  if (!userData || typeof userData !== "object") return userData;
+export function stripSensitiveUserFields<T extends Record<string, unknown>>(userData: T): Omit<T, "pin"> {
   const { pin: _pin, ...safe } = userData;
   return safe;
 }
@@ -114,7 +113,7 @@ export async function findUserConflict(
       AND (${excludeId === ""} OR doc_id <> ${excludeId})
   `);
 
-  const row: any = result?.rows?.[0] || {};
+  const row = (result?.rows?.[0] ?? {}) as { phone_conflict?: boolean; email_conflict?: boolean };
   const phoneConflict = Boolean(row.phone_conflict);
   const emailConflict = Boolean(row.email_conflict);
 
@@ -149,7 +148,7 @@ export async function findUserConflict(
 export async function findUserByPhone(
   executor: DbLike,
   rawPhone: string
-): Promise<{ docId: string; data: Record<string, any> } | null> {
+): Promise<{ docId: string; data: Record<string, unknown> } | null> {
   const targetKey = normalizePhoneKey(rawPhone);
   if (!targetKey) return null;
 
@@ -185,10 +184,10 @@ export async function findUserByPhone(
     LIMIT 1
   `);
 
-  const matched: any = res?.rows?.[0];
-  if (matched) {
+  const matched = res?.rows?.[0] as { doc_id?: string; data?: string } | undefined;
+  if (matched?.doc_id && typeof matched.data === "string") {
     try {
-      return { docId: matched.doc_id, data: JSON.parse(matched.data) };
+      return { docId: matched.doc_id, data: JSON.parse(matched.data) as Record<string, unknown> };
     } catch {
       return null;
     }
@@ -200,8 +199,9 @@ export async function findUserByPhone(
 /**
  * Maps a PostgreSQL unique violation (23505) on user indexes to a clear 409 response.
  */
-export function mapUserUniqueViolation(err: any): { field: "phone" | "email"; error: string } {
-  const constraint = String(err?.constraint || err?.cause?.constraint || "").toLowerCase();
+export function mapUserUniqueViolation(err: unknown): { field: "phone" | "email"; error: string } {
+  const e = err as { constraint?: string; cause?: { constraint?: string } } | null;
+  const constraint = String(e?.constraint ?? e?.cause?.constraint ?? "").toLowerCase();
   if (constraint.includes("email")) {
     return {
       field: "email",

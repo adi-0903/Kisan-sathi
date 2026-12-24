@@ -93,8 +93,9 @@ async function startServer() {
 
   try {
     await initDatabase();
-  } catch (err: any) {
-    console.error("Database initialization failed:", err?.message || err);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("Database initialization failed:", msg);
   }
 
   const isProduction = process.env.NODE_ENV === "production";
@@ -183,14 +184,15 @@ async function startServer() {
   }
 
   // Global error handler (prevents raw stack traces leaking to clients)
-  app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    if (err?.type === "entity.too.large") {
+  app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const e = err as { type?: string; message?: string; body?: unknown } | null;
+    if (e?.type === "entity.too.large") {
       return res.status(413).json({ error: "Request payload is too large (max 5MB)." });
     }
     if (err instanceof SyntaxError && "body" in err) {
       return res.status(400).json({ error: "Invalid JSON payload." });
     }
-    console.error("Unhandled server error:", err?.message || err);
+    console.error("Unhandled server error:", e?.message ?? String(err));
     res.status(500).json({ error: "Internal server error." });
   });
 
@@ -207,8 +209,12 @@ async function startServer() {
     });
     setTimeout(() => process.exit(1), 10_000).unref();
   };
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
-  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => {
+    void shutdown("SIGTERM");
+  });
+  process.on("SIGINT", () => {
+    void shutdown("SIGINT");
+  });
 }
 
 startServer();

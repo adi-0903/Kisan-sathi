@@ -117,7 +117,7 @@ export function RegisterScreen() {
         if (d?.phoneMode === 'firebase') setPhoneOtpMode('firebase');
         else setPhoneOtpMode('sandbox');
       })
-      .catch(() => setPhoneOtpMode('sandbox'));
+      .catch(() => { setPhoneOtpMode('sandbox'); });
 
     setLoadingStates(true);
     fetch('/api/locations/states')
@@ -1116,7 +1116,7 @@ export function RegisterScreen() {
                       <button
                         type="button"
                         disabled={resendTimer > 0 || loading}
-                        onClick={() => sendOtpRequest('sms')}
+                        onClick={() => { void sendOtpRequest('sms'); }}
                         className="text-[10px] font-bold text-[#0A623C] disabled:text-gray-400 shrink-0"
                       >
                         {resendingChannel === 'sms' ? 'Sending...' : resendTimer > 0 ? `${resendTimer}s` : 'Resend'}
@@ -1130,7 +1130,7 @@ export function RegisterScreen() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => setPhoneOtp(sandboxSmsCode)}
+                        onClick={() => { setPhoneOtp(sandboxSmsCode); }}
                         className="px-2 py-0.5 rounded-lg bg-amber-400 text-[#05291A] font-bold text-[10px] hover:bg-amber-300"
                       >
                         Fill
@@ -1154,7 +1154,7 @@ export function RegisterScreen() {
                       <button
                         type="button"
                         disabled={verifyingChannel === 'sms' || phoneOtp.length < 6}
-                        onClick={verifyPhoneOtp}
+                        onClick={() => { void verifyPhoneOtp(); }}
                         className="px-3.5 py-2 rounded-xl bg-[#0C6B43] text-white text-xs font-bold disabled:opacity-50 shrink-0"
                       >
                         {verifyingChannel === 'sms' ? <Loader2 size={14} className="animate-spin" /> : 'Verify'}
@@ -1179,7 +1179,7 @@ export function RegisterScreen() {
                       <button
                         type="button"
                         disabled={resendTimer > 0 || loading}
-                        onClick={() => sendOtpRequest('email')}
+                        onClick={() => { void sendOtpRequest('email'); }}
                         className="text-[10px] font-bold text-[#0A623C] disabled:text-gray-400 shrink-0"
                       >
                         {resendingChannel === 'email' ? 'Sending...' : resendTimer > 0 ? `${resendTimer}s` : 'Resend'}
@@ -1203,7 +1203,7 @@ export function RegisterScreen() {
                       <button
                         type="button"
                         disabled={verifyingChannel === 'email' || emailOtp.length < 6}
-                        onClick={verifyEmailOtp}
+                        onClick={() => { void verifyEmailOtp(); }}
                         className="px-3.5 py-2 rounded-xl bg-[#0C6B43] text-white text-xs font-bold disabled:opacity-50 shrink-0"
                       >
                         {verifyingChannel === 'email' ? <Loader2 size={14} className="animate-spin" /> : 'Verify'}
@@ -1234,9 +1234,15 @@ export function RegisterScreen() {
                       type="button"
                       disabled={resendTimer > 0 || loading}
                       onClick={() => {
-                        if (emailVerified && !phoneVerified) return sendOtpRequest('sms');
-                        if (phoneVerified && !emailVerified) return sendOtpRequest('email');
-                        return sendOtpRequest();
+                        if (emailVerified && !phoneVerified) {
+                          void sendOtpRequest('sms');
+                          return;
+                        }
+                        if (phoneVerified && !emailVerified) {
+                          void sendOtpRequest('email');
+                          return;
+                        }
+                        void sendOtpRequest();
                       }}
                       className="inline-flex items-center gap-1 text-emerald-700 disabled:text-gray-400"
                     >

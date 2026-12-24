@@ -41,20 +41,34 @@ export function ProfileScreen() {
   const [profileNotice, setProfileNotice] = useState<{ text: string; isError?: boolean } | null>(null);
 
   // Live consumer data for Supporter Account Hub
-  const [consumerOrders, setConsumerOrders] = useState<any[]>([]);
-  const [consumerSubs, setConsumerSubs] = useState<any[]>([]);
+  interface ConsumerOrderItem {
+    quantity?: number | string;
+    unit?: string;
+  }
+  interface ConsumerOrder {
+    supplierId?: string;
+    totalAmount?: number | string;
+    items?: ConsumerOrderItem[];
+    createdAt?: string | { toDate?: () => Date };
+  }
+  interface ConsumerSubscription {
+    status?: string;
+    interval?: string;
+  }
+  const [consumerOrders, setConsumerOrders] = useState<ConsumerOrder[]>([]);
+  const [consumerSubs, setConsumerSubs] = useState<ConsumerSubscription[]>([]);
 
   useEffect(() => {
     if (!user || user.role !== 'consumer') return;
     const unsubOrders = dbClient.subscribe(
       'orders',
       [{ field: 'buyerId', op: '==', value: user.uid }],
-      (items) => setConsumerOrders(Array.isArray(items) ? items : [])
+      (items) => { setConsumerOrders(Array.isArray(items) ? (items as ConsumerOrder[]) : []); }
     );
     const unsubSubs = dbClient.subscribe(
       'subscriptions',
       [{ field: 'consumerId', op: '==', value: user.uid }],
-      (items) => setConsumerSubs(Array.isArray(items) ? items : [])
+      (items) => { setConsumerSubs(Array.isArray(items) ? (items as ConsumerSubscription[]) : []); }
     );
     return () => {
       unsubOrders();
@@ -135,8 +149,9 @@ export function ProfileScreen() {
       });
       setIsEditing(false);
       setProfileNotice({ text: 'Profile updated successfully!' });
-    } catch (err: any) {
-      setProfileNotice({ text: err?.message || 'Failed to save profile changes.', isError: true });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to save profile changes.';
+      setProfileNotice({ text: msg, isError: true });
     } finally {
       setSaving(false);
     }
@@ -163,10 +178,17 @@ export function ProfileScreen() {
   };
   const monthStartMs = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
   const yearStartMs = new Date(new Date().getFullYear(), 0, 1).getTime();
-  const calcOrdersKg = (list: any[]) =>
-    list.reduce((s, o) => s + (o.items || []).reduce((isum: number, item: any) => isum + toKg(Number(item.quantity) || 0, item.unit), 0), 0);
-  const quotaPeriodOrders = consumerOrders.filter(o => {
-    const ts = new Date(o.createdAt?.toDate?.() || o.createdAt || 0).getTime();
+  const calcOrdersKg = (list: ConsumerOrder[]) =>
+    list.reduce(
+      (s, o) =>
+        s + (o.items || []).reduce((isum: number, item: ConsumerOrderItem) => isum + toKg(Number(item.quantity) || 0, item.unit), 0),
+      0
+    );
+  const quotaPeriodOrders = consumerOrders.filter((o) => {
+    const rawDate = typeof o.createdAt === 'object' && o.createdAt?.toDate
+      ? o.createdAt.toDate()
+      : o.createdAt || 0;
+    const ts = new Date(rawDate).getTime();
     return ts >= (hasYearlySub ? yearStartMs : monthStartMs);
   });
   const usedKg = calcOrdersKg(quotaPeriodOrders);
@@ -310,7 +332,7 @@ export function ProfileScreen() {
             {isConsumer ? (
               <>
                 <StaggerTile>
-                  <Tilt3DCard maxTilt={9} onClick={() => navigate('/?tab=orders')} className="ks-depth-card rounded-2xl p-3.5 h-full flex items-center gap-3">
+                  <Tilt3DCard maxTilt={9} onClick={() => { navigate('/?tab=orders'); }} className="ks-depth-card rounded-2xl p-3.5 h-full flex items-center gap-3">
                     <span className="w-10 h-10 rounded-xl bg-[#236B38]/12 dark:bg-[#236B38]/60 text-[#005223] dark:text-[#9FE9A9] flex items-center justify-center shrink-0">
                       <ReceiptText size={19} />
                     </span>
@@ -324,7 +346,7 @@ export function ProfileScreen() {
                 </StaggerTile>
 
                 <StaggerTile>
-                  <Tilt3DCard maxTilt={9} onClick={() => navigate('/directory')} className="ks-depth-card rounded-2xl p-3.5 h-full flex items-center gap-3">
+                  <Tilt3DCard maxTilt={9} onClick={() => { navigate('/directory'); }} className="ks-depth-card rounded-2xl p-3.5 h-full flex items-center gap-3">
                     <span className="w-10 h-10 rounded-xl bg-[#236B38]/12 dark:bg-[#236B38]/60 text-[#005223] dark:text-[#9FE9A9] flex items-center justify-center shrink-0">
                       <Tractor size={19} />
                     </span>
@@ -338,7 +360,7 @@ export function ProfileScreen() {
                 </StaggerTile>
 
                 <StaggerTile>
-                  <Tilt3DCard maxTilt={9} onClick={() => navigate('/?tab=orders')} className="ks-depth-card rounded-2xl p-3.5 h-full flex items-center gap-3">
+                  <Tilt3DCard maxTilt={9} onClick={() => { navigate('/?tab=orders'); }} className="ks-depth-card rounded-2xl p-3.5 h-full flex items-center gap-3">
                     <span className="w-10 h-10 rounded-xl bg-[#FEB64D]/25 dark:bg-[#835400]/50 text-[#835400] dark:text-[#FEB64D] flex items-center justify-center shrink-0">
                       <ShoppingBag size={19} />
                     </span>
@@ -614,10 +636,10 @@ export function ProfileScreen() {
               </h3>
               <div className="grid grid-cols-4 gap-2.5">
                 {[
-                  { label: 'Orders', icon: Truck, onClick: () => navigate('/?tab=orders'), gold: false },
-                  { label: 'Market', icon: Store, onClick: () => navigate('/'), gold: true },
-                  { label: 'Farmers', icon: Users, onClick: () => navigate('/directory'), gold: false },
-                  { label: 'Subs', icon: Calendar, onClick: () => navigate('/subscriptions'), gold: false },
+                  { label: 'Orders', icon: Truck, onClick: () => { navigate('/?tab=orders'); }, gold: false },
+                  { label: 'Market', icon: Store, onClick: () => { navigate('/'); }, gold: true },
+                  { label: 'Farmers', icon: Users, onClick: () => { navigate('/directory'); }, gold: false },
+                  { label: 'Subs', icon: Calendar, onClick: () => { navigate('/subscriptions'); }, gold: false },
                 ].map((item) => {
                   const Icon = item.icon;
                   return (
@@ -693,7 +715,7 @@ export function ProfileScreen() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => navigate('/subscriptions')}
+                  onClick={() => { navigate('/subscriptions'); }}
                   className="min-h-[38px] px-4 rounded-lg bg-[#FFFFFF] dark:bg-[#232B23] border border-[#BFC9BD] dark:border-[#404940] text-[#005223] dark:text-[#8ED799] text-xs font-bold shrink-0 active:scale-95 transition-transform"
                 >
                   Manage Plan

@@ -13,6 +13,15 @@ import {
   stripSensitiveUserFields,
 } from "../utils/users";
 
+function isPgUniqueViolation(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === "23505" || e?.cause?.code === "23505";
+}
+
+function getErrMsg(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 const router = Router();
 
 // Apply rate limiting and auth middleware to all DB routes
@@ -56,9 +65,9 @@ router.get("/list", async (req, res) => {
     }
 
     const items = rows
-      .map((r: any) => {
+      .map((r: { docId: string; data: string }) => {
         try {
-          const parsed = JSON.parse(r.data);
+          const parsed = JSON.parse(r.data) as Record<string, unknown>;
           const safe = collection === "users" ? stripSensitiveUserFields(parsed) : parsed;
           return { ...safe, id: r.docId, uid: r.docId };
         } catch {
@@ -68,8 +77,8 @@ router.get("/list", async (req, res) => {
       .filter(Boolean);
 
     res.json(items);
-  } catch (err: any) {
-    console.error("Error in /api/db/list:", err?.message || err);
+  } catch (err: unknown) {
+    console.error("Error in /api/db/list:", getErrMsg(err));
     res.status(500).json({ error: "Database query failed" });
   }
 });
@@ -88,22 +97,26 @@ router.get("/aggregate", async (req, res) => {
       )
     );
 
-    let allItems: any[] = [];
-    rows.forEach((r: any) => {
+    let allItems: Array<Record<string, unknown>> = [];
+    rows.forEach((r: { docId: string; data: string }) => {
       try {
-        const parsed = JSON.parse(r.data);
-        const dataArr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.value) ? parsed.value : null);
+        const parsed = JSON.parse(r.data) as unknown;
+        const dataArr = Array.isArray(parsed)
+          ? parsed
+          : (parsed && typeof parsed === "object" && "value" in parsed && Array.isArray((parsed as { value: unknown }).value))
+            ? (parsed as { value: unknown[] }).value
+            : null;
         if (dataArr) {
           const farmerId = r.docId.replace(keySuffix, "").replace(/_$/, "");
-          const enriched = dataArr.map((p: any) => ({ ...p, _farmerId: farmerId }));
+          const enriched = dataArr.map((p: unknown) => ({ ...(p as Record<string, unknown>), _farmerId: farmerId }));
           allItems = allItems.concat(enriched);
         }
       } catch {}
     });
 
     res.json(allItems);
-  } catch (err: any) {
-    console.error("Error in /api/db/aggregate:", err?.message || err);
+  } catch (err: unknown) {
+    console.error("Error in /api/db/aggregate:", getErrMsg(err));
     res.status(500).json({ error: "Database aggregation failed" });
   }
 });
@@ -148,8 +161,8 @@ router.get("/get", async (req, res) => {
     } catch {
       res.status(500).json({ error: "Failed to parse document data" });
     }
-  } catch (err: any) {
-    console.error("Error in /api/db/get:", err?.message || err);
+  } catch (err: unknown) {
+    console.error("Error in /api/db/get:", getErrMsg(err));
     res.status(500).json({ error: "Database query failed" });
   }
 });
@@ -260,7 +273,7 @@ router.post("/set", async (req, res) => {
       const normalizedEmail = data.email !== undefined ? normalizeEmailKey(data.email) : undefined;
       const normalizedPhone = data.phone !== undefined ? formatCanonicalPhone(data.phone) : undefined;
 
-      const writeResult = await db.transaction(async (tx: any) => {
+      const writeResult = await db.transaction(async (tx: typeof db) => {
         await acquireUserIdentityLock(tx);
 
         const conflict = await findUserConflict(tx, {
@@ -273,14 +286,14 @@ router.post("/set", async (req, res) => {
         }
 
         const [existingRow] = await tx.select().from(appData).where(eq(appData.id, `users:${docId}`));
-        let existingData: any = {};
+        let existingData: Record<string, unknown> = {};
         if (existingRow) {
           try {
-            existingData = JSON.parse(existingRow.data);
+            existingData = JSON.parse(existingRow.data) as Record<string, unknown>;
           } catch {}
         }
 
-        const payload: any = {
+        const payload: Record<string, unknown> = {
           ...existingData,
           ...data,
           uid: docId,
@@ -337,12 +350,12 @@ router.post("/set", async (req, res) => {
     });
 
     res.json({ success: true });
-  } catch (err: any) {
-    if (err?.code === "23505" || err?.cause?.code === "23505") {
+  } catch (err: unknown) {
+    if (isPgUniqueViolation(err)) {
       const mapped = mapUserUniqueViolation(err);
       return res.status(409).json({ error: mapped.error, field: mapped.field });
     }
-    console.error("Error in /api/db/set:", err?.message || err);
+    console.error("Error in /api/db/set:", getErrMsg(err));
     res.status(500).json({ error: "Database write failed" });
   }
 });
@@ -409,7 +422,7 @@ router.post("/add", async (req, res) => {
       const normalizedEmail = data.email !== undefined ? normalizeEmailKey(data.email) : undefined;
       const normalizedPhone = data.phone !== undefined ? formatCanonicalPhone(data.phone) : undefined;
 
-      const writeResult = await db.transaction(async (tx: any) => {
+      const writeResult = await db.transaction(async (tx: typeof db) => {
         await acquireUserIdentityLock(tx);
 
         const conflict = await findUserConflict(tx, {
@@ -457,12 +470,12 @@ router.post("/add", async (req, res) => {
     });
 
     res.json({ success: true, id: docId });
-  } catch (err: any) {
-    if (err?.code === "23505" || err?.cause?.code === "23505") {
+  } catch (err: unknown) {
+    if (isPgUniqueViolation(err)) {
       const mapped = mapUserUniqueViolation(err);
       return res.status(409).json({ error: mapped.error, field: mapped.field });
     }
-    console.error("Error in /api/db/add:", err?.message || err);
+    console.error("Error in /api/db/add:", getErrMsg(err));
     res.status(500).json({ error: "Database write failed" });
   }
 });
@@ -532,7 +545,7 @@ router.post("/update", async (req, res) => {
       const normalizedEmail = data.email !== undefined ? normalizeEmailKey(data.email) : undefined;
       const normalizedPhone = data.phone !== undefined ? formatCanonicalPhone(data.phone) : undefined;
 
-      const writeResult = await db.transaction(async (tx: any) => {
+      const writeResult = await db.transaction(async (tx: typeof db) => {
         await acquireUserIdentityLock(tx);
 
         if (normalizedPhone || normalizedEmail) {
@@ -547,10 +560,10 @@ router.post("/update", async (req, res) => {
         }
 
         const [existingRow] = await tx.select().from(appData).where(eq(appData.id, `users:${docId}`));
-        let existingData: any = {};
+        let existingData: Record<string, unknown> = {};
         if (existingRow) {
           try {
-            existingData = JSON.parse(existingRow.data);
+            existingData = JSON.parse(existingRow.data) as Record<string, unknown>;
           } catch {}
         }
 
@@ -617,12 +630,12 @@ router.post("/update", async (req, res) => {
     });
 
     res.json({ success: true });
-  } catch (err: any) {
-    if (err?.code === "23505" || err?.cause?.code === "23505") {
+  } catch (err: unknown) {
+    if (isPgUniqueViolation(err)) {
       const mapped = mapUserUniqueViolation(err);
       return res.status(409).json({ error: mapped.error, field: mapped.field });
     }
-    console.error("Error in /api/db/update:", err?.message || err);
+    console.error("Error in /api/db/update:", getErrMsg(err));
     res.status(500).json({ error: "Database write failed" });
   }
 });
@@ -662,8 +675,8 @@ router.post("/delete", async (req, res) => {
     await db.delete(appData).where(and(eq(appData.collection, collection), eq(appData.docId, docId)));
 
     res.json({ success: true });
-  } catch (err: any) {
-    console.error("Error in /api/db/delete:", err?.message || err);
+  } catch (err: unknown) {
+    console.error("Error in /api/db/delete:", getErrMsg(err));
     res.status(500).json({ error: "Database delete failed" });
   }
 });

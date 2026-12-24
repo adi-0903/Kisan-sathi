@@ -412,7 +412,7 @@ export function ConsumerHomeScreen() {
             </h1>
             <button
               type="button"
-              onClick={() => navigate('/profile')}
+              onClick={() => { navigate('/profile'); }}
               className="inline-flex items-center gap-1 text-xs font-medium text-[#404940] dark:text-[#BFC9BD] hover:text-[#005223] dark:hover:text-[#8ED799] self-start mt-0.5 transition-colors max-w-full"
             >
               <MapPin size={13} className="text-[#005223] dark:text-[#8ED799] shrink-0" aria-hidden="true" />
@@ -439,7 +439,7 @@ export function ConsumerHomeScreen() {
             <motion.button
               type="button"
               whileTap={{ scale: 0.92 }}
-              onClick={() => navigate('/profile')}
+              onClick={() => { navigate('/profile'); }}
               aria-label="Open consumer profile"
               className="w-10 h-10 rounded-full border-2 border-[#005223] dark:border-[#8ED799] bg-[#005223] dark:bg-[#236B38] text-white font-display text-base inline-flex items-center justify-center shrink-0 shadow-xs"
             >
@@ -458,7 +458,7 @@ export function ConsumerHomeScreen() {
             type="button"
             role="tab"
             aria-selected={activeTab === 'shop'}
-            onClick={() => switchTab('shop')}
+            onClick={() => { switchTab('shop'); }}
             className={`min-h-[38px] px-2 rounded-full text-xs font-semibold flex items-center justify-center whitespace-nowrap transition-all ${
               activeTab === 'shop'
                 ? 'bg-[#FFFFFF] dark:bg-[#2A3129] text-[#005223] dark:text-[#8ED799] shadow-xs font-bold'
@@ -471,7 +471,7 @@ export function ConsumerHomeScreen() {
             type="button"
             role="tab"
             aria-selected={activeTab === 'orders'}
-            onClick={() => switchTab('orders')}
+            onClick={() => { switchTab('orders'); }}
             className={`min-h-[38px] px-2 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeTab === 'orders'
                 ? 'bg-[#FFFFFF] dark:bg-[#2A3129] text-[#005223] dark:text-[#8ED799] shadow-xs font-bold'
@@ -570,7 +570,7 @@ export function ConsumerHomeScreen() {
                   <button
                     type="button"
                     aria-label="Clear search"
-                    onClick={() => setSearchQuery('')}
+                    onClick={() => { setSearchQuery(''); }}
                     className="absolute right-3 w-7 h-7 rounded-full bg-[#ECEFE7] dark:bg-[#272B26] text-[#404940] dark:text-[#BFC9BD] flex items-center justify-center"
                   >
                     <X size={14} />
@@ -638,7 +638,7 @@ export function ConsumerHomeScreen() {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => navigate('/directory')}
+                          onClick={() => { navigate('/directory'); }}
                           className="min-h-[38px] px-4 rounded-full bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] text-xs font-bold inline-flex items-center gap-1"
                         >
                           <span>Browse Farmers</span>
@@ -710,7 +710,7 @@ export function ConsumerHomeScreen() {
                                 <button
                                   type="button"
                                   aria-label={`Remove one ${p.name}`}
-                                  onClick={() => removeFromCart(p.id)}
+                                  onClick={() => { removeFromCart(p.id); }}
                                   className="w-7 h-8 flex items-center justify-center active:bg-black/15"
                                 >
                                   <Minus size={13} strokeWidth={2.5} />
