@@ -38,7 +38,7 @@ export function MachineryScreen() {
         <ScreenHeader
           title={t('machinery_title')}
           subtitle="Peer-to-peer farm equipment"
-          onBack={() => navigate(-1)}
+          onBack={() => { navigate(-1); }}
           sticky={false}
           className="border-b-0 bg-transparent dark:bg-transparent backdrop-blur-none"
         />
@@ -50,7 +50,7 @@ export function MachineryScreen() {
               type="text"
               aria-label="Search tractors, harvesters, or drones"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); }}
               placeholder="Search tractors, harvesters, drones..."
               className="w-full min-h-[46px] bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD] dark:border-[#404940] rounded-xl pl-10 pr-4 text-sm focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] focus:outline-none text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/70 dark:placeholder:text-[#BFC9BD]/70"
             />
@@ -61,7 +61,7 @@ export function MachineryScreen() {
                 type="button"
                 key={cat}
                 aria-pressed={filter === cat}
-                onClick={() => setFilter(cat)}
+                onClick={() => { setFilter(cat); }}
                 className={`whitespace-nowrap min-h-[36px] px-4 rounded-full text-xs font-bold transition-all ${
                   filter === cat
                     ? 'bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916]'

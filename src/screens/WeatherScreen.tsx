@@ -61,7 +61,7 @@ export function WeatherScreen() {
   const [sprayError, setSprayError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({});
+  const [failedIcons, setFailedIcons] = useState<Set<string>>(() => new Set());
 
   const loadWeather = useCallback(() => {
     let active = true;
@@ -114,7 +114,7 @@ export function WeatherScreen() {
   if (error || !data) {
     return (
       <div className="min-h-screen bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC]">
-        <ScreenHeader title={t('weather_forecast', 'Weather Forecast')} onBack={() => navigate(-1)} />
+        <ScreenHeader title={t('weather_forecast', 'Weather Forecast')} onBack={() => { navigate(-1); }} />
         <div className="p-6 flex flex-col items-center justify-center text-center mt-12">
           <div className="w-16 h-16 rounded-2xl bg-[#ECEFE7] dark:bg-[#1C211C] flex items-center justify-center mb-4">
             <Cloud size={32} className="text-[#404940] dark:text-[#BFC9BD]" aria-hidden="true" />
@@ -158,7 +158,7 @@ export function WeatherScreen() {
       <ScreenHeader
         title={t('weather_forecast', 'Weather & Spray')}
         subtitle={`${locationSubtitle}${updatedTime ? ` • ${updatedTime}` : ''}`}
-        onBack={() => navigate(-1)}
+        onBack={() => { navigate(-1); }}
         rightSlot={
           <button
             type="button"
@@ -296,7 +296,7 @@ export function WeatherScreen() {
             <div className="divide-y divide-[#BFC9BD]/40 dark:divide-[#404940]">
               {data.forecast.map((day, i) => {
                 const iconKey = day.date || `${day.day}_${i}`;
-                const showFallback = !day.icon || failedIcons[iconKey];
+                const showFallback = !day.icon || failedIcons.has(iconKey);
                 return (
                   <div key={iconKey} className="px-4 py-3 flex items-center justify-between gap-2 min-h-[56px]">
                     <span className="w-12 font-semibold text-sm text-[#181D18] dark:text-[#E0E4DC] shrink-0">{day.day}</span>
@@ -305,7 +305,13 @@ export function WeatherScreen() {
                         <img
                           src={`https://openweathermap.org/img/wn/${day.icon}.png`}
                           alt={day.condition || 'Forecast'}
-                          onError={() => setFailedIcons((prev) => ({ ...prev, [iconKey]: true }))}
+                          onError={() => {
+                            setFailedIcons((prev) => {
+                              const next = new Set(prev);
+                              next.add(iconKey);
+                              return next;
+                            });
+                          }}
                           className="w-9 h-9 bg-[#005223]/10 dark:bg-white/10 rounded-full p-0.5"
                         />
                       ) : (

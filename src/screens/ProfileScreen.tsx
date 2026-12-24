@@ -11,6 +11,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../lib/AuthContext';
 import { useTheme } from '../lib/ThemeContext';
 import { useSyncState } from '../lib/store';
+import type { CropRecord, CattleRecord, TaskRecord } from '../lib/models';
 import { useSubscription } from '../lib/subscription';
 import { dbClient } from '../lib/dbClient';
 import { PremiumModal } from '../components/PremiumModal';
@@ -32,9 +33,9 @@ export function ProfileScreen() {
   const { isExpired, daysLeft } = useSubscription();
   const navigate = useNavigate();
 
-  const [crops] = useSyncState<any[]>('ks_crops', []);
-  const [cattle] = useSyncState<any[]>('ks_cattle', []);
-  const [tasks] = useSyncState<any[]>('ks_tasks', []);
+  const [crops] = useSyncState<CropRecord[]>('ks_crops', []);
+  const [cattle] = useSyncState<CattleRecord[]>('ks_cattle', []);
+  const [tasks] = useSyncState<TaskRecord[]>('ks_tasks', []);
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [showPremium, setShowPremium] = useState(false);
@@ -411,7 +412,7 @@ export function ProfileScreen() {
                 </StaggerTile>
 
                 <StaggerTile>
-                  <Tilt3DCard maxTilt={9} onClick={() => navigate('/crops')} className="ks-depth-card rounded-2xl p-3.5 h-full flex items-center gap-3">
+                  <Tilt3DCard maxTilt={9} onClick={() => { navigate('/crops'); }} className="ks-depth-card rounded-2xl p-3.5 h-full flex items-center gap-3">
                     <span className="w-10 h-10 rounded-xl bg-[#236B38]/12 dark:bg-[#236B38] text-[#005223] dark:text-[#9FE9A9] flex items-center justify-center shrink-0">
                       <Sprout size={19} />
                     </span>
@@ -425,7 +426,7 @@ export function ProfileScreen() {
                 </StaggerTile>
 
                 <StaggerTile>
-                  <Tilt3DCard maxTilt={9} onClick={() => navigate('/dairy')} className="ks-depth-card rounded-2xl p-3.5 h-full flex items-center gap-3">
+                  <Tilt3DCard maxTilt={9} onClick={() => { navigate('/dairy'); }} className="ks-depth-card rounded-2xl p-3.5 h-full flex items-center gap-3">
                     <span className="w-10 h-10 rounded-xl bg-[#FEB64D]/25 dark:bg-[#835400]/50 text-[#835400] dark:text-[#FEB64D] flex items-center justify-center shrink-0">
                       <Milk size={19} />
                     </span>
@@ -482,7 +483,7 @@ export function ProfileScreen() {
               >
                 {profileNotice.isError ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
                 <span className="flex-1">{profileNotice.text}</span>
-                <button type="button" aria-label="Dismiss notice" onClick={() => setProfileNotice(null)}>
+                <button type="button" aria-label="Dismiss notice" onClick={() => { setProfileNotice(null); }}>
                   <X size={14} />
                 </button>
               </motion.div>
@@ -524,7 +525,7 @@ export function ProfileScreen() {
                       <input
                         type="text"
                         value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
+                        onChange={(e) => { setEditName(e.target.value); }}
                         placeholder="Enter your name"
                         className="w-full min-h-[44px] text-sm bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3.5 text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223]"
                         required
@@ -535,7 +536,7 @@ export function ProfileScreen() {
                       <input
                         type="tel"
                         value={editPhone}
-                        onChange={(e) => setEditPhone(e.target.value)}
+                        onChange={(e) => { setEditPhone(e.target.value); }}
                         placeholder="Enter phone number"
                         className="w-full min-h-[44px] text-sm font-tabular bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3.5 text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223]"
                       />
@@ -545,7 +546,7 @@ export function ProfileScreen() {
                       <input
                         type="text"
                         value={editVillage}
-                        onChange={(e) => setEditVillage(e.target.value)}
+                        onChange={(e) => { setEditVillage(e.target.value); }}
                         placeholder="Village or Town"
                         className="w-full min-h-[44px] text-sm bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3.5 text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223]"
                       />
@@ -555,7 +556,7 @@ export function ProfileScreen() {
                       <input
                         type="text"
                         value={editCity}
-                        onChange={(e) => setEditCity(e.target.value)}
+                        onChange={(e) => { setEditCity(e.target.value); }}
                         placeholder="City or Tehsil"
                         className="w-full min-h-[44px] text-sm bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3.5 text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223]"
                       />
@@ -565,7 +566,7 @@ export function ProfileScreen() {
                       <input
                         type="text"
                         value={editDistrict}
-                        onChange={(e) => setEditDistrict(e.target.value)}
+                        onChange={(e) => { setEditDistrict(e.target.value); }}
                         placeholder="District"
                         className="w-full min-h-[44px] text-sm bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3.5 text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223]"
                       />
@@ -575,7 +576,7 @@ export function ProfileScreen() {
                       <input
                         type="text"
                         value={editState}
-                        onChange={(e) => setEditState(e.target.value)}
+                        onChange={(e) => { setEditState(e.target.value); }}
                         placeholder="State"
                         className="w-full min-h-[44px] text-sm bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3.5 text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223]"
                       />
@@ -585,7 +586,7 @@ export function ProfileScreen() {
                       <input
                         type="text"
                         value={editPincode}
-                        onChange={(e) => setEditPincode(e.target.value)}
+                        onChange={(e) => { setEditPincode(e.target.value); }}
                         placeholder="6 digit pincode"
                         className="w-full min-h-[44px] text-sm font-tabular bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3.5 text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223]"
                       />
@@ -598,7 +599,7 @@ export function ProfileScreen() {
                           step="0.1"
                           min="0"
                           value={editLandSize}
-                          onChange={(e) => setEditLandSize(e.target.value)}
+                          onChange={(e) => { setEditLandSize(e.target.value); }}
                           placeholder="Enter acreage"
                           className="w-full min-h-[44px] text-sm font-tabular bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3.5 text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223]"
                         />
@@ -755,7 +756,7 @@ export function ProfileScreen() {
               </span>
               <button
                 type="button"
-                onClick={() => setShowPremium(true)}
+                onClick={() => { setShowPremium(true); }}
                 className="min-h-[38px] px-4 rounded-full bg-gradient-to-r from-[#005223] to-[#236B38] dark:from-[#8ED799] dark:to-[#56B868] text-white dark:text-[#003916] text-xs font-bold shrink-0 ks-shimmer active:scale-95 transition-transform"
               >
                 {isExpired ? 'Renew Pro' : 'Upgrade'}
@@ -800,7 +801,7 @@ export function ProfileScreen() {
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.985 }}
-                  onClick={() => navigate('/reports')}
+                  onClick={() => { navigate('/reports'); }}
                   className="w-full min-h-[62px] flex items-center justify-between px-4 text-left hover:bg-[#F1F5ED] dark:hover:bg-[#272B26] transition-colors"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
@@ -822,7 +823,7 @@ export function ProfileScreen() {
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.985 }}
-                onClick={() => navigate('/install-app')}
+                onClick={() => { navigate('/install-app'); }}
                 className="w-full min-h-[62px] flex items-center justify-between px-4 text-left hover:bg-[#F1F5ED] dark:hover:bg-[#272B26] transition-colors"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
@@ -845,7 +846,7 @@ export function ProfileScreen() {
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.985 }}
-                onClick={() => navigate('/settings')}
+                onClick={() => { navigate('/settings'); }}
                 className="w-full min-h-[62px] flex items-center justify-between px-4 text-left hover:bg-[#F1F5ED] dark:hover:bg-[#272B26] transition-colors"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
@@ -883,7 +884,7 @@ export function ProfileScreen() {
         </div>
       </main>
 
-      <PremiumModal isOpen={showPremium} onClose={() => setShowPremium(false)} />
+      <PremiumModal isOpen={showPremium} onClose={() => { setShowPremium(false); }} />
     </div>
   );
 }

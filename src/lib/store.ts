@@ -29,7 +29,8 @@ export function useSyncState<T>(key: string, initialValue: T): [T, (val: T) => v
     // 2. Fetch fresh state from NeonDB
     if (user) {
       const docId = `${user.uid}_${key}`;
-      fetch(`/api/db/get?collection=sync_state&docId=${docId}`, {
+      const qs = new URLSearchParams({ collection: 'sync_state', docId });
+      fetch(`/api/db/get?${qs.toString()}`, {
         headers: { 'x-session-uid': user.uid }
       })
       .then(res => {
@@ -48,7 +49,7 @@ export function useSyncState<T>(key: string, initialValue: T): [T, (val: T) => v
           set(localKey, data.value); // Sync local cache
         }
       })
-      .catch(e => console.warn(`NeonDB fetch failed for ${key}:`, e));
+      .catch(e => { console.warn(`NeonDB fetch failed for ${key}:`, e); });
     }
     
     return () => { isMounted = false; };
@@ -72,7 +73,7 @@ export function useSyncState<T>(key: string, initialValue: T): [T, (val: T) => v
           docId,
           data: { value: newValue, updatedAt: new Date().toISOString() }
         })
-      }).catch(e => console.error(`NeonDB set failed for ${key}:`, e));
+      }).catch(e => { console.error(`NeonDB set failed for ${key}:`, e); });
     }
   };
 
@@ -88,7 +89,8 @@ export function useGlobalSyncState<T>(key: string, initialValue: T): [T, (val: T
     
     // Consumers fetch aggregated data across all farmers
     if (user) {
-      fetch(`/api/db/aggregate?keySuffix=${key}`, {
+      const qs = new URLSearchParams({ keySuffix: key });
+      fetch(`/api/db/aggregate?${qs.toString()}`, {
         headers: { 'x-session-uid': user.uid }
       })
       .then(res => {
@@ -100,7 +102,7 @@ export function useGlobalSyncState<T>(key: string, initialValue: T): [T, (val: T
           setState(data as unknown as T);
         }
       })
-      .catch(e => console.warn(`NeonDB aggregate fetch failed for ${key}:`, e));
+      .catch(e => { console.warn(`NeonDB aggregate fetch failed for ${key}:`, e); });
     }
     
     return () => { isMounted = false; };

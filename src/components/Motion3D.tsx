@@ -66,7 +66,7 @@ export function Tilt3DCard({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (onClick && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
-      onClick(e as unknown as React.MouseEvent<HTMLDivElement>);
+      e.currentTarget.click();
     }
   };
 
@@ -83,7 +83,7 @@ export function Tilt3DCard({
           if (e.pointerType !== 'touch') setHovered(true);
           updatePointer(e.clientX, e.clientY);
         }}
-        onPointerMove={(e) => updatePointer(e.clientX, e.clientY)}
+        onPointerMove={(e) => { updatePointer(e.clientX, e.clientY); }}
         onPointerUp={resetPointer}
         onPointerLeave={resetPointer}
         onPointerCancel={resetPointer}
@@ -147,10 +147,10 @@ export function AnimatedCounter({
     const controls = animate(prevRef.current, safeTarget, {
       duration,
       ease: [0.22, 1, 0.36, 1],
-      onUpdate: (latest) => setDisplay(latest),
+      onUpdate: (latest) => { setDisplay(latest); },
     });
     prevRef.current = safeTarget;
-    return () => controls.stop();
+    return () => { controls.stop(); };
   }, [safeTarget, duration]);
 
   const formatted = useLocale

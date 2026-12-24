@@ -133,7 +133,7 @@ function ProductImage({ product }: { product: Product }) {
         <img
           src={product.image as string}
           alt={product.name}
-          onError={() => setImgFailed(true)}
+          onError={() => { setImgFailed(true); }}
           className="w-full h-full object-cover"
         />
       ) : (
@@ -194,7 +194,7 @@ export function ShopScreen() {
         setProducts(Array.isArray(items) ? (items as Product[]) : []);
       }
     );
-    return () => unsub();
+    return () => { unsub(); };
   }, []);
 
   const filteredProducts = useMemo(() => {
@@ -213,7 +213,7 @@ export function ShopScreen() {
   const showToast = (message: string, isError = false) => {
     setNotification({ message, isError });
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    timeoutRef.current = setTimeout(() => setNotification(null), 3200);
+    timeoutRef.current = setTimeout(() => { setNotification(null); }, 3200);
   };
 
   const getQtyInCart = (productId: string) =>
@@ -285,8 +285,8 @@ export function ShopScreen() {
       setCart([]);
       setShowCheckout(false);
       showToast('Order placed! Track it in My Agri Orders.');
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to place order.', true);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Failed to place order.', true);
     } finally {
       setIsSubmitting(false);
     }
@@ -330,7 +330,7 @@ export function ShopScreen() {
             <button
               type="button"
               aria-label="Go back"
-              onClick={() => navigate(-1)}
+              onClick={() => { navigate(-1); }}
               className="w-11 h-11 rounded-full bg-white dark:bg-[#191D18] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] flex items-center justify-center shrink-0 active:scale-95 transition-transform"
             >
               <ChevronLeft size={20} />
@@ -349,7 +349,7 @@ export function ShopScreen() {
             <button
               type="button"
               aria-label="View past orders"
-              onClick={() => navigate('/agri-orders')}
+              onClick={() => { navigate('/agri-orders'); }}
               className="w-11 h-11 rounded-full bg-white dark:bg-[#191D18] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] flex items-center justify-center active:scale-95 transition-transform"
             >
               <Package size={18} strokeWidth={1.9} />
@@ -382,7 +382,7 @@ export function ShopScreen() {
               placeholder="Search seeds, fertilizers..."
               aria-label="Search seeds, fertilizers"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); }}
               className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-white dark:bg-[#191D18] border border-[#BFC9BD] dark:border-[#404940] text-sm text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/70 dark:placeholder:text-[#BFC9BD]/70 focus:outline-none focus:border-[#005223] dark:focus:border-[#8ED799]"
             />
           </div>
@@ -395,7 +395,7 @@ export function ShopScreen() {
                   key={category}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setActiveCategory(category)}
+                  onClick={() => { setActiveCategory(category); }}
                   className={`shrink-0 min-h-[36px] px-4 rounded-full text-xs font-semibold transition-colors ${
                     active
                       ? 'bg-[#005223] text-white dark:bg-[#8ED799] dark:text-[#003916]'
@@ -471,7 +471,7 @@ export function ShopScreen() {
                       <button
                         type="button"
                         aria-label={`Decrease quantity of ${p.name}`}
-                        onClick={() => removeFromCart(p.id)}
+                        onClick={() => { removeFromCart(p.id); }}
                         className="w-6 h-6 rounded-full flex items-center justify-center active:scale-90"
                       >
                         <Minus size={12} strokeWidth={2.5} />
@@ -482,7 +482,7 @@ export function ShopScreen() {
                       <button
                         type="button"
                         aria-label={`Increase quantity of ${p.name}`}
-                        onClick={() => addToCart(p)}
+                        onClick={() => { addToCart(p); }}
                         className="w-6 h-6 rounded-full flex items-center justify-center active:scale-90"
                       >
                         <Plus size={12} strokeWidth={2.5} />
@@ -491,7 +491,7 @@ export function ShopScreen() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => addToCart(p)}
+                      onClick={() => { addToCart(p); }}
                       className="min-h-[30px] px-3 rounded-full bg-[#DCEEDC] dark:bg-[#16341E] text-[#005223] dark:text-[#8ED799] border border-[#005223]/25 dark:border-[#8ED799]/35 text-[11px] font-semibold active:scale-95 transition-transform shrink-0"
                     >
                       + Add
@@ -523,7 +523,7 @@ export function ShopScreen() {
             type="button"
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            onClick={() => setShowCheckout(true)}
+            onClick={() => { setShowCheckout(true); }}
             className="w-full min-h-[56px] px-3.5 py-2.5 rounded-2xl bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] shadow-[0_12px_32px_rgba(0,0,0,0.45),0_0_20px_rgba(142,215,153,0.22)] flex items-center justify-between gap-2 active:scale-[0.98] transition-transform"
           >
             <span className="px-2.5 py-1 rounded-full bg-white/18 dark:bg-[#003916]/15 font-tabular text-xs font-semibold shrink-0">
@@ -547,14 +547,14 @@ export function ShopScreen() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setShowCheckout(false)}
+            onClick={() => { setShowCheckout(false); }}
             className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
           >
             <motion.div
               role="dialog"
               aria-modal="true"
               aria-label="Checkout Cart"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); }}
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
@@ -567,7 +567,7 @@ export function ShopScreen() {
                 </h2>
                 <button
                   type="button"
-                  onClick={() => setShowCheckout(false)}
+                  onClick={() => { setShowCheckout(false); }}
                   className="text-xs font-semibold text-[#404940] dark:text-[#BFC9BD] bg-[#F1F5ED] dark:bg-[#232823] px-3 py-1.5 rounded-full"
                 >
                   Close
@@ -606,7 +606,7 @@ export function ShopScreen() {
                       <button
                         type="button"
                         aria-label="Decrease"
-                        onClick={() => removeFromCart(item.product.id)}
+                        onClick={() => { removeFromCart(item.product.id); }}
                         className="w-6 h-6 rounded-full flex items-center justify-center text-[#404940] dark:text-[#BFC9BD]"
                       >
                         <Minus size={12} />
@@ -617,7 +617,7 @@ export function ShopScreen() {
                       <button
                         type="button"
                         aria-label="Increase"
-                        onClick={() => addToCart(item.product)}
+                        onClick={() => { addToCart(item.product); }}
                         className="w-6 h-6 rounded-full flex items-center justify-center text-[#005223] dark:text-[#8ED799]"
                       >
                         <Plus size={12} />
@@ -637,7 +637,7 @@ export function ShopScreen() {
                     <input
                       type="text"
                       value={address}
-                      onChange={(e) => setAddress(e.target.value)}
+                      onChange={(e) => { setAddress(e.target.value); }}
                       className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] text-sm text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:border-[#005223] dark:focus:border-[#8ED799]"
                       placeholder="Village, district & landmark"
                     />
@@ -650,7 +650,7 @@ export function ShopScreen() {
                   <input
                     type="tel"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => { setPhone(e.target.value); }}
                     className="w-full min-h-[46px] font-tabular px-4 rounded-xl bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] text-sm text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:border-[#005223] dark:focus:border-[#8ED799]"
                     placeholder="Receiver mobile number"
                   />
@@ -666,7 +666,7 @@ export function ShopScreen() {
               <button
                 type="button"
                 disabled={isSubmitting}
-                onClick={placeOrder}
+                onClick={() => { void placeOrder(); }}
                 className="w-full min-h-[48px] rounded-full bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:text-[#003916] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
               >
                 {isSubmitting

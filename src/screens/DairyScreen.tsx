@@ -4,17 +4,19 @@ import { Calendar, Check, Droplet, Milk, Plus, Tag, Trash2, X } from 'lucide-rea
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 import { AnimatePresence, motion } from 'motion/react';
 import { useSyncState } from '../lib/store';
+import { createSecureId } from '../lib/id';
+import type { CattleRecord, MilkLog } from '../lib/models';
 import { getLocalISODate, parseLocalISODate } from '../lib/date';
 import { AnimatedCounter } from '../components/Motion3D';
 
 export function DairyScreen() {
   const { t } = useTranslation();
 
-  const [cattle, setCattle] = useSyncState<any[]>('ks_cattle', []);
-  const [milkLogs, setMilkLogs] = useSyncState<any[]>('ks_milk_logs', []);
+  const [cattle, setCattle] = useSyncState<CattleRecord[]>('ks_cattle', []);
+  const [milkLogs, setMilkLogs] = useSyncState<MilkLog[]>('ks_milk_logs', []);
 
   const [showAdd, setShowAdd] = useState(false);
-  const [editCattle, setEditCattle] = useState<any | null>(null);
+  const [editCattle, setEditCattle] = useState<CattleRecord | null>(null);
   const [tagId, setTagId] = useState('');
   const [breed, setBreed] = useState('');
   const [status, setStatus] = useState('Milking');
@@ -36,7 +38,7 @@ export function DairyScreen() {
     };
   }, []);
 
-  const openEditCattle = (c: any) => {
+  const openEditCattle = (c: CattleRecord) => {
     setEditCattle(c);
     setLogDateInput(today);
     const existing = milkLogs.find((l) => l.cattleId === c.id && l.date === today);
@@ -94,7 +96,7 @@ export function DairyScreen() {
 
     setShowSavedFeedback(true);
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-    savedTimerRef.current = setTimeout(() => setShowSavedFeedback(false), 1500);
+    savedTimerRef.current = setTimeout(() => { setShowSavedFeedback(false); }, 1500);
   };
 
   const handleDeleteCattle = () => {
@@ -128,7 +130,7 @@ export function DairyScreen() {
       newLogs[existingIndex] = { ...newLogs[existingIndex], amount: amt };
     } else {
       newLogs.push({
-        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: createSecureId('milk'),
         cattleId: editCattle.id,
         date: logDateInput,
         amount: amt,
@@ -336,7 +338,7 @@ export function DairyScreen() {
               return (
                 <article
                   key={c.id}
-                  onClick={() => openEditCattle(c)}
+                  onClick={() => { openEditCattle(c); }}
                   className="rounded-xl p-3.5 bg-white dark:bg-[#191D18] border border-[#BFC9BD]/80 dark:border-[#404940] shadow-[0_6px_18px_-10px_rgba(0,82,35,0.1)] dark:shadow-none flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition-transform"
                 >
                   <div className="flex flex-col gap-1.5 min-w-0">
@@ -415,13 +417,13 @@ export function DairyScreen() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setEditCattle(null)}
+            onClick={() => { setEditCattle(null); }}
             className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 backdrop-blur-[2px] sm:items-center sm:p-4"
           >
             <motion.div
               role="dialog"
               aria-modal="true"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); }}
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
@@ -436,7 +438,7 @@ export function DairyScreen() {
                 <button
                   type="button"
                   aria-label="Close modal"
-                  onClick={() => setEditCattle(null)}
+                  onClick={() => { setEditCattle(null); }}
                   className="w-10 h-10 bg-[#F1F5ED] dark:bg-[#232823] rounded-full text-[#404940] dark:text-[#BFC9BD] flex items-center justify-center"
                 >
                   <X size={18} />
@@ -472,7 +474,7 @@ export function DairyScreen() {
                     <input
                       required
                       value={editCattle.breed}
-                      onChange={(e) => setEditCattle({ ...editCattle, breed: e.target.value })}
+                      onChange={(e) => { setEditCattle({ ...editCattle, breed: e.target.value }); }}
                       type="text"
                       placeholder="e.g. Murrah, HF, Sahiwal"
                       className="w-full min-h-[46px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-4 text-sm text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:border-[#005223] dark:focus:border-[#8ED799]"
@@ -488,7 +490,7 @@ export function DairyScreen() {
                         <button
                           key={st}
                           type="button"
-                          onClick={() => setEditCattle({ ...editCattle, status: st })}
+                          onClick={() => { setEditCattle({ ...editCattle, status: st }); }}
                           className={`min-h-[42px] rounded-xl text-xs font-semibold border transition-colors ${
                             editCattle.status === st
                               ? 'bg-[#005223] border-[#005223] text-white dark:bg-[#8ED799] dark:border-[#8ED799] dark:text-[#003916]'
@@ -517,7 +519,7 @@ export function DairyScreen() {
                           className="sr-only peer"
                           checked={editCattle.isSponsored || false}
                           onChange={(e) =>
-                            setEditCattle({ ...editCattle, isSponsored: e.target.checked })
+                            { setEditCattle({ ...editCattle, isSponsored: e.target.checked }); }
                           }
                         />
                         <div className="w-11 h-6 bg-[#BFC9BD] dark:bg-[#404940] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#C4841D]" />
@@ -527,7 +529,7 @@ export function DairyScreen() {
                       <input
                         value={editCattle.sponsorshipPrice || ''}
                         onChange={(e) =>
-                          setEditCattle({ ...editCattle, sponsorshipPrice: e.target.value })
+                          { setEditCattle({ ...editCattle, sponsorshipPrice: e.target.value }); }
                         }
                         type="number"
                         placeholder="₹ per year (e.g. 10000)"
@@ -578,7 +580,7 @@ export function DairyScreen() {
                       type="number"
                       step="0.1"
                       value={logAmountInput}
-                      onChange={(e) => setLogAmountInput(e.target.value)}
+                      onChange={(e) => { setLogAmountInput(e.target.value); }}
                       placeholder="Liters"
                       className="flex-1 min-h-[44px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-xs text-[#181D18] dark:text-[#E0E4DC]"
                     />
@@ -619,7 +621,7 @@ export function DairyScreen() {
                             <button
                               type="button"
                               aria-label="Delete log"
-                              onClick={() => deleteLog(log.id)}
+                              onClick={() => { deleteLog(log.id); }}
                               className="p-1 text-[#404940] dark:text-[#BFC9BD] hover:text-red-500 rounded-lg"
                             >
                               <Trash2 size={14} />
@@ -649,13 +651,13 @@ export function DairyScreen() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setShowAdd(false)}
+            onClick={() => { setShowAdd(false); }}
             className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 backdrop-blur-[2px] sm:items-center sm:p-4"
           >
             <motion.div
               role="dialog"
               aria-modal="true"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); }}
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
@@ -669,7 +671,7 @@ export function DairyScreen() {
                 <button
                   type="button"
                   aria-label="Close modal"
-                  onClick={() => setShowAdd(false)}
+                  onClick={() => { setShowAdd(false); }}
                   className="w-10 h-10 bg-[#F1F5ED] dark:bg-[#232823] rounded-full text-[#404940] dark:text-[#BFC9BD] flex items-center justify-center"
                 >
                   <X size={18} />
@@ -690,7 +692,7 @@ export function DairyScreen() {
                   <input
                     required
                     value={tagId}
-                    onChange={(e) => setTagId(e.target.value)}
+                    onChange={(e) => { setTagId(e.target.value); }}
                     type="text"
                     placeholder="e.g. 104"
                     className="w-full min-h-[46px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-4 text-sm text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:border-[#005223] dark:focus:border-[#8ED799]"
@@ -702,7 +704,7 @@ export function DairyScreen() {
                   </label>
                   <input
                     value={breed}
-                    onChange={(e) => setBreed(e.target.value)}
+                    onChange={(e) => { setBreed(e.target.value); }}
                     type="text"
                     placeholder="e.g. Murrah Buffalo, Sahiwal, HF"
                     className="w-full min-h-[46px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-4 text-sm text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:border-[#005223] dark:focus:border-[#8ED799]"
@@ -717,7 +719,7 @@ export function DairyScreen() {
                       <button
                         key={st}
                         type="button"
-                        onClick={() => setStatus(st)}
+                        onClick={() => { setStatus(st); }}
                         className={`min-h-[42px] rounded-xl text-xs font-semibold border transition-colors ${
                           status === st
                             ? 'bg-[#005223] border-[#005223] text-white dark:bg-[#8ED799] dark:border-[#8ED799] dark:text-[#003916]'
@@ -745,7 +747,7 @@ export function DairyScreen() {
                         type="checkbox"
                         className="sr-only peer"
                         checked={isSponsored}
-                        onChange={(e) => setIsSponsored(e.target.checked)}
+                        onChange={(e) => { setIsSponsored(e.target.checked); }}
                       />
                       <div className="w-11 h-6 bg-[#BFC9BD] dark:bg-[#404940] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#C4841D]" />
                     </label>
@@ -754,7 +756,7 @@ export function DairyScreen() {
                   {isSponsored && (
                     <input
                       value={sponsorshipPrice}
-                      onChange={(e) => setSponsorshipPrice(e.target.value)}
+                      onChange={(e) => { setSponsorshipPrice(e.target.value); }}
                       type="number"
                       placeholder="₹ per year (e.g. 10000)"
                       className="w-full min-h-[44px] font-tabular bg-white dark:bg-[#101410] border border-[#C4841D]/40 rounded-xl px-4 text-sm text-[#181D18] dark:text-[#E0E4DC] focus:outline-none"
@@ -765,7 +767,7 @@ export function DairyScreen() {
                 <div className="pt-2 flex gap-3">
                   <button
                     type="button"
-                    onClick={() => setShowAdd(false)}
+                    onClick={() => { setShowAdd(false); }}
                     className="w-1/2 min-h-[48px] bg-[#F1F5ED] dark:bg-[#232823] text-[#181D18] dark:text-[#E0E4DC] font-semibold rounded-full"
                   >
                     Cancel

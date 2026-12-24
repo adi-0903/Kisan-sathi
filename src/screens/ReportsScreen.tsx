@@ -14,6 +14,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useSyncState } from '../lib/store';
+import type { CropRecord, CattleRecord, MilkLog, FinanceEntry, TaskRecord } from '../lib/models';
 import { getLocalISODate, parseLocalISODate } from '../lib/date';
 import { useSubscription } from '../lib/subscription';
 import { PremiumModal } from '../components/PremiumModal';
@@ -39,11 +40,11 @@ export function ReportsScreen() {
   const { isExpired } = useSubscription();
   const [showPremiumOptions, setShowPremiumOptions] = useState(false);
 
-  const [crops] = useSyncState<any[]>('ks_crops', []);
-  const [cattle] = useSyncState<any[]>('ks_cattle', []);
-  const [milkLogs] = useSyncState<any[]>('ks_milk_logs', []);
-  const [finances] = useSyncState<any[]>('ks_finances', []);
-  const [tasks] = useSyncState<any[]>('ks_tasks', []);
+  const [crops] = useSyncState<CropRecord[]>('ks_crops', []);
+  const [cattle] = useSyncState<CattleRecord[]>('ks_cattle', []);
+  const [milkLogs] = useSyncState<MilkLog[]>('ks_milk_logs', []);
+  const [finances] = useSyncState<FinanceEntry[]>('ks_finances', []);
+  const [tasks] = useSyncState<TaskRecord[]>('ks_tasks', []);
 
   const [reportError, setReportError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'exports' | 'trends'>('exports');
@@ -53,13 +54,13 @@ export function ReportsScreen() {
   const [reportDataType, setReportDataType] = useState('full');
 
   const liveYieldData = useMemo(() => {
-    return (crops || [])
-      .filter((c) => c.yield && Number.isFinite(parseFloat(c.yield)))
+    return crops
+      .filter((c) => c.yield !== undefined && Number.isFinite(parseFloat(String(c.yield))))
       .map((c, i) => ({
         label: c.name
           ? `${c.name}${c.sown ? ` (${new Date(c.sown).getFullYear()})` : ''}`
           : `Crop ${i + 1}`,
-        yourYield: parseFloat(c.yield) || 0,
+        yourYield: parseFloat(String(c.yield)) || 0,
       }));
   }, [crops]);
 
@@ -129,28 +130,28 @@ export function ReportsScreen() {
         status: task.completed ? 'Completed' : 'Pending',
       }));
 
-    const filteredMilkLogs = (milkLogs || []).filter((l: any) => filterByDate(l.date));
-    const milkProduction = (cattle || []).map((c) => {
+    const filteredMilkLogs = milkLogs.filter((l) => filterByDate(l.date));
+    const milkProduction = cattle.map((c) => {
       const periodTotal = filteredMilkLogs
-        .filter((l: any) => l.cattleId === c.id)
-        .reduce((acc: number, curr: any) => acc + (Number(curr.amount) || 0), 0);
+        .filter((l) => l.cattleId === c.id)
+        .reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
       return { tag: c.id, breed: c.breed, yieldTotal: `${periodTotal.toFixed(1)} L` };
     });
 
-    const filteredFinances = (finances || []).filter((f: any) => filterByDate(f.date));
+    const filteredFinances = finances.filter((f) => filterByDate(f.date));
     const totalIncome = filteredFinances
-      .filter((f: any) => f.type === 'income')
-      .reduce((a: number, c: any) => a + (Number(c.amount) || 0), 0);
+      .filter((f) => f.type === 'income')
+      .reduce((a, c) => a + (Number(c.amount) || 0), 0);
     const totalExpense = filteredFinances
-      .filter((f: any) => f.type === 'expense')
-      .reduce((a: number, c: any) => a + (Number(c.amount) || 0), 0);
+      .filter((f) => f.type === 'expense')
+      .reduce((a, c) => a + (Number(c.amount) || 0), 0);
 
-    const cropProduction = (crops || [])
-      .filter((c) => filterByDate(c.sown))
-      .map((c: any) => ({
+    const cropProduction = crops
+      .filter((c) => filterByDate(String(c.sown || '')))
+      .map((c) => ({
         name: c.name,
         area: c.area,
-        yield: c.yield ? `${c.yield} t/ha` : 'N/A',
+        yield: c.yield ? `${String(c.yield)} t/ha` : 'N/A',
         sown: c.sown,
       }));
 
@@ -248,7 +249,7 @@ export function ReportsScreen() {
             doc.setFillColor(249, 250, 251);
             doc.rect(14, currentY, 182, 10, 'F');
           }
-          drawRow([m.tag, m.breed, m.yieldTotal], currentY + 7);
+          drawRow([String(m.tag), String(m.breed || ''), String(m.yieldTotal)], currentY + 7);
           currentY += 10;
         });
         currentY += 10;
@@ -272,7 +273,7 @@ export function ReportsScreen() {
             doc.setFillColor(249, 250, 251);
             doc.rect(14, currentY, 182, 10, 'F');
           }
-          drawRow([c.name, c.area, c.yield], currentY + 7);
+          drawRow([String(c.name || ''), String(c.area || ''), String(c.yield)], currentY + 7);
           currentY += 10;
         });
         currentY += 10;
@@ -329,7 +330,7 @@ export function ReportsScreen() {
         <button
           type="button"
           aria-label="Go back"
-          onClick={() => navigate(-1)}
+          onClick={() => { navigate(-1); }}
           className="w-11 h-11 rounded-full bg-white dark:bg-[#191D18] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] flex items-center justify-center shrink-0 active:scale-95 transition-transform"
         >
           <ChevronLeft size={20} />
@@ -355,7 +356,7 @@ export function ReportsScreen() {
             type="button"
             role="tab"
             aria-selected={activeTab === 'exports'}
-            onClick={() => setActiveTab('exports')}
+            onClick={() => { setActiveTab('exports'); }}
             className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
               activeTab === 'exports'
                 ? 'bg-[#005223] text-white dark:bg-[#8ED799] dark:text-[#003916]'
@@ -368,7 +369,7 @@ export function ReportsScreen() {
             type="button"
             role="tab"
             aria-selected={activeTab === 'trends'}
-            onClick={() => setActiveTab('trends')}
+            onClick={() => { setActiveTab('trends'); }}
             className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
               activeTab === 'trends'
                 ? 'bg-[#005223] text-white dark:bg-[#8ED799] dark:text-[#003916]'
@@ -443,7 +444,7 @@ export function ReportsScreen() {
                         key={opt.id}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => setReportDataType(opt.id)}
+                        onClick={() => { setReportDataType(opt.id); }}
                         className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold border transition-colors ${
                           active
                             ? 'bg-[#DCEEDC] text-[#005223] border-[#005223]/30 dark:bg-[#16341E] dark:text-[#8ED799] dark:border-[#8ED799]/40'
@@ -470,7 +471,7 @@ export function ReportsScreen() {
                         key={p.id}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => setReportPeriodType(p.id)}
+                        onClick={() => { setReportPeriodType(p.id); }}
                         className={`min-h-[36px] px-4 rounded-full text-xs font-tabular font-semibold border transition-colors ${
                           active
                             ? 'bg-[#DCEEDC] text-[#005223] border-[#005223]/30 dark:bg-[#16341E] dark:text-[#8ED799] dark:border-[#8ED799]/40'
@@ -492,7 +493,7 @@ export function ReportsScreen() {
                       <input
                         type="date"
                         value={reportStartDate}
-                        onChange={(e) => setReportStartDate(e.target.value)}
+                        onChange={(e) => { setReportStartDate(e.target.value); }}
                         className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-xs text-[#181D18] dark:text-[#E0E4DC] [&::-webkit-calendar-picker-indicator]:dark:invert"
                       />
                     </div>
@@ -503,7 +504,7 @@ export function ReportsScreen() {
                       <input
                         type="date"
                         value={reportEndDate}
-                        onChange={(e) => setReportEndDate(e.target.value)}
+                        onChange={(e) => { setReportEndDate(e.target.value); }}
                         className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-xs text-[#181D18] dark:text-[#E0E4DC] [&::-webkit-calendar-picker-indicator]:dark:invert"
                       />
                     </div>
@@ -623,7 +624,7 @@ export function ReportsScreen() {
 
       <PremiumModal
         isOpen={showPremiumOptions}
-        onClose={() => setShowPremiumOptions(false)}
+        onClose={() => { setShowPremiumOptions(false); }}
         message="Your 30-day free trial has expired. Upgrade to download detailed reports."
       />
     </div>

@@ -60,7 +60,7 @@ export function FarmerOrdersScreen() {
         setLoading(false);
       }
     );
-    return () => unsub();
+    return () => { unsub(); };
   }, [user]);
 
   const downloadInvoice = async (order: Order) => {
@@ -167,7 +167,7 @@ export function FarmerOrdersScreen() {
       <ScreenHeader
         title={t('my_orders', 'My Agri Orders')}
         subtitle={`${orders.length} order${orders.length === 1 ? '' : 's'} placed`}
-        onBack={() => navigate(-1)}
+        onBack={() => { navigate(-1); }}
       />
 
       <div className="p-4 space-y-4">
@@ -204,7 +204,7 @@ export function FarmerOrdersScreen() {
               <p className="text-gray-500 dark:text-gray-400 text-xs mt-1">Your purchased items will appear here.</p>
               <button
                 type="button"
-                onClick={() => navigate('/shop')}
+                onClick={() => { navigate('/shop'); }}
                 className="mt-5 bg-primary hover:bg-primary-dark text-primary-foreground px-6 py-2.5 rounded-full font-bold text-sm shadow-md transition-colors"
               >
                 Go to Shop

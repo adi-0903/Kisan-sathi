@@ -28,7 +28,9 @@ const toInputDate = (dateStr: string) => {
   return getLocalISODate();
 };
 
-const getActivityCategory = (activity: any) => {
+import type { CropRecord, ActivityRecord } from '../lib/models';
+
+const getActivityCategory = (activity: ActivityRecord) => {
   if (activity.category) return activity.category;
   
   const title = (activity.title || '').toLowerCase();
@@ -81,10 +83,10 @@ export function CropLogScreen() {
   const navigate = useNavigate();
   const { id } = useParams();
   
-  const [crops, setCrops] = useSyncState<any[]>('ks_crops', []);
+  const [crops, setCrops] = useSyncState<CropRecord[]>('ks_crops', []);
   const crop = crops.find(c => c.id === Number(id));
 
-  const [activities, setActivities] = useSyncState<any[]>('ks_activities', []);
+  const [activities, setActivities] = useSyncState<ActivityRecord[]>('ks_activities', []);
   
   // Crop edit state
   const [showEditCrop, setShowEditCrop] = useState(false);
@@ -95,7 +97,7 @@ export function CropLogScreen() {
 
   // Activity log/edit state
   const [showAdd, setShowAdd] = useState(false);
-  const [editingActivity, setEditingActivity] = useState<any | null>(null);
+  const [editingActivity, setEditingActivity] = useState<ActivityRecord | null>(null);
   const [showHarvest, setShowHarvest] = useState(false);
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
@@ -110,7 +112,7 @@ export function CropLogScreen() {
   }, [crop?.yield]);
 
   const cropActivities = activities
-    .filter(a => a.cropId === Number(id))
+    .filter(a => Number(a.cropId) === Number(id))
     .sort((a, b) => {
       const ta = parseLocalISODate(a.rawDate || a.date).getTime();
       const tb = parseLocalISODate(b.rawDate || b.date).getTime();
@@ -121,24 +123,24 @@ export function CropLogScreen() {
     return (
       <div className="p-4 flex flex-col items-center justify-center min-h-screen">
         <p className="text-gray-500 mb-4">Crop not found</p>
-        <button onClick={() => navigate(-1)} className="bg-primary text-white px-4 py-2 rounded-lg">Go Back</button>
+        <button onClick={() => { navigate(-1); }} className="bg-primary text-white px-4 py-2 rounded-lg">Go Back</button>
       </div>
     );
   }
 
   const handleDeleteCrop = () => {
     if (window.confirm('Are you sure you want to delete this crop? All activities associated with it will also be deleted.')) {
-      setCrops(crops.filter(c => c.id !== Number(id)));
-      setActivities(activities.filter(a => a.cropId !== Number(id)));
+      setCrops(crops.filter(c => Number(c.id) !== Number(id)));
+      setActivities(activities.filter(a => Number(a.cropId) !== Number(id)));
       navigate(-1);
     }
   };
 
   const handleOpenEditCrop = () => {
-    setEditName(crop.name);
+    setEditName(crop.name || '');
     setEditVariety(crop.variety || 'Standard');
-    setEditArea(crop.area ? crop.area.replace(/[^\d.]/g, '') : '');
-    setEditSown(toInputDate(crop.sown));
+    setEditArea(crop.area ? String(crop.area).replace(/[^\d.]/g, '') : '');
+    setEditSown(toInputDate(crop.sown || ''));
     setShowEditCrop(true);
   };
 
@@ -218,16 +220,16 @@ export function CropLogScreen() {
     setSelectedCategory('other');
   };
 
-  const handleEditActivityClick = (activity: any) => {
+  const handleEditActivityClick = (activity: ActivityRecord) => {
     setEditingActivity(activity);
-    setTitle(activity.title);
+    setTitle(activity.title || '');
     setDate(activity.rawDate || toInputDate(activity.date));
     setDescription(activity.description || '');
     setSelectedCategory(activity.category || getActivityCategory(activity));
     setShowAdd(true);
   };
 
-  const handleDeleteActivity = (activityId: number) => {
+  const handleDeleteActivity = (activityId: string | number) => {
     if (window.confirm('Are you sure you want to delete this activity?')) {
       setActivities(activities.filter(a => a.id !== activityId));
     }
@@ -276,7 +278,7 @@ export function CropLogScreen() {
       <ScreenHeader
         title="Crop Diary"
         subtitle={`${crop.name}${crop.variety && crop.variety !== 'Standard' ? ` • ${crop.variety}` : ''}`}
-        onBack={() => navigate(-1)}
+        onBack={() => { navigate(-1); }}
         rightSlot={
           <button
             type="button"
@@ -345,7 +347,7 @@ export function CropLogScreen() {
           </div>
           <button
             type="button"
-            onClick={() => setShowHarvest(true)}
+            onClick={() => { setShowHarvest(true); }}
             className="min-h-[40px] flex items-center gap-1.5 text-xs font-bold text-white dark:text-[#003916] bg-[#005223] dark:bg-[#8ED799] px-3.5 rounded-xl active:scale-95 transition-transform"
           >
             <Sprout size={14} aria-hidden="true" /> Log Harvest
@@ -394,7 +396,7 @@ export function CropLogScreen() {
                   <div className="flex justify-end gap-2 mt-3 pt-2 border-t border-[#BFC9BD]/40 dark:border-[#404940]/60">
                     <button
                       type="button"
-                      onClick={() => handleEditActivityClick(activity)}
+                      onClick={() => { handleEditActivityClick(activity); }}
                       className="text-xs font-semibold text-[#404940] dark:text-[#BFC9BD] hover:text-[#005223] dark:hover:text-[#8ED799] flex items-center gap-1 py-1.5 px-2.5 rounded-lg hover:bg-white/60 dark:hover:bg-[#1C211C] transition"
                     >
                       <Pencil size={12} />
@@ -402,7 +404,7 @@ export function CropLogScreen() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDeleteActivity(activity.id)}
+                      onClick={() => { handleDeleteActivity(activity.id); }}
                       className="text-xs font-semibold text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] flex items-center gap-1 py-1.5 px-2.5 rounded-lg hover:bg-red-50/70 dark:hover:bg-red-950/30 transition"
                     >
                       <Trash2 size={12} />
@@ -436,7 +438,7 @@ export function CropLogScreen() {
             >
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-bold text-gray-800 dark:text-white">Edit Crop Details</h2>
-                <button onClick={() => setShowEditCrop(false)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full text-gray-500 dark:text-gray-300">
+                <button onClick={() => { setShowEditCrop(false); }} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full text-gray-500 dark:text-gray-300">
                   <X size={20} />
                 </button>
               </div>
@@ -444,22 +446,22 @@ export function CropLogScreen() {
               <form onSubmit={handleSaveCropDetails} className="space-y-4">
                 <div>
                   <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">Crop Name *</label>
-                  <input required value={editName} onChange={e => setEditName(e.target.value)} type="text" placeholder="e.g. Wheat" className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white" />
+                  <input required value={editName} onChange={e => { setEditName(e.target.value); }} type="text" placeholder="e.g. Wheat" className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white" />
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">Variety</label>
-                  <input value={editVariety} onChange={e => setEditVariety(e.target.value)} type="text" placeholder="e.g. HD 3226" className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white" />
+                  <input value={editVariety} onChange={e => { setEditVariety(e.target.value); }} type="text" placeholder="e.g. HD 3226" className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white" />
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">Sown Date *</label>
-                  <input required value={editSown} onChange={e => setEditSown(e.target.value)} type="date" className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white [&::-webkit-calendar-picker-indicator]:dark:invert" />
+                  <input required value={editSown} onChange={e => { setEditSown(e.target.value); }} type="date" className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white [&::-webkit-calendar-picker-indicator]:dark:invert" />
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">Area (Acres)</label>
-                  <input value={editArea} onChange={e => setEditArea(e.target.value)} type="number" step="0.1" placeholder="e.g. 5" className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white" />
+                  <input value={editArea} onChange={e => { setEditArea(e.target.value); }} type="number" step="0.1" placeholder="e.g. 5" className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white" />
                 </div>
                 <div className="pt-4 flex space-x-3">
-                  <button type="button" onClick={() => setShowEditCrop(false)} className="w-1/2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold py-4 rounded-xl transition hover:bg-gray-200">
+                  <button type="button" onClick={() => { setShowEditCrop(false); }} className="w-1/2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold py-4 rounded-xl transition hover:bg-gray-200">
                     Cancel
                   </button>
                   <button type="submit" className="w-1/2 bg-primary text-white font-bold py-4 rounded-xl shadow-md active:scale-95 transition-transform">
@@ -490,7 +492,7 @@ export function CropLogScreen() {
                 <h2 className="text-xl font-bold text-gray-800 dark:text-white">
                   {editingActivity ? 'Edit Timeline Entry' : 'Log Farm Activity'}
                 </h2>
-                <button onClick={() => setShowAdd(false)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full text-gray-500 dark:text-gray-300">
+                <button onClick={() => { setShowAdd(false); }} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full text-gray-500 dark:text-gray-300">
                   <X size={20} />
                 </button>
               </div>
@@ -505,7 +507,7 @@ export function CropLogScreen() {
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => handleCategorySelect(cat.id)}
+                      onClick={() => { handleCategorySelect(cat.id); }}
                       className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition ${
                         selectedCategory === cat.id
                           ? 'bg-primary border-primary text-white'
@@ -525,7 +527,7 @@ export function CropLogScreen() {
                   <input 
                     required 
                     value={title} 
-                    onChange={e => setTitle(e.target.value)} 
+                    onChange={e => { setTitle(e.target.value); }} 
                     type="text" 
                     placeholder="e.g. Applied Urea, Irrigation, Spraying" 
                     className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white" 
@@ -536,7 +538,7 @@ export function CropLogScreen() {
                   <input 
                     required 
                     value={date} 
-                    onChange={e => setDate(e.target.value)} 
+                    onChange={e => { setDate(e.target.value); }} 
                     type="date" 
                     className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white [&::-webkit-calendar-picker-indicator]:dark:invert" 
                   />
@@ -545,13 +547,13 @@ export function CropLogScreen() {
                   <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">Description / Notes</label>
                   <textarea 
                     value={description} 
-                    onChange={e => setDescription(e.target.value)} 
+                    onChange={e => { setDescription(e.target.value); }} 
                     placeholder={getPlaceholder()} 
                     className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white min-h-[100px]" 
                   />
                 </div>
                 <div className="pt-2 flex space-x-3">
-                  <button type="button" onClick={() => setShowAdd(false)} className="w-1/2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold py-4 rounded-xl transition hover:bg-gray-200">
+                  <button type="button" onClick={() => { setShowAdd(false); }} className="w-1/2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold py-4 rounded-xl transition hover:bg-gray-200">
                     Cancel
                   </button>
                   <button type="submit" className="w-1/2 bg-primary text-white font-bold py-4 rounded-xl shadow-md active:scale-95 transition-transform">
@@ -580,7 +582,7 @@ export function CropLogScreen() {
             >
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-bold text-gray-800 dark:text-white">Log Harvest Yield</h2>
-                <button onClick={() => setShowHarvest(false)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full text-gray-500 dark:text-gray-300">
+                <button onClick={() => { setShowHarvest(false); }} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full text-gray-500 dark:text-gray-300">
                   <X size={20} />
                 </button>
               </div>
@@ -588,10 +590,10 @@ export function CropLogScreen() {
               <form onSubmit={handleHarvest} className="space-y-4">
                 <div>
                   <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">Total Yield (t/ha) *</label>
-                  <input required value={yieldAmount} onChange={e => setYieldAmount(e.target.value)} type="number" step="0.1" placeholder="e.g. 4.5" className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white" />
+                  <input required value={yieldAmount} onChange={e => { setYieldAmount(e.target.value); }} type="number" step="0.1" placeholder="e.g. 4.5" className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/50 focus:outline-none dark:text-white" />
                 </div>
                 <div className="pt-4 flex space-x-3">
-                  <button type="button" onClick={() => setShowHarvest(false)} className="w-1/2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold py-4 rounded-xl transition hover:bg-gray-200">
+                  <button type="button" onClick={() => { setShowHarvest(false); }} className="w-1/2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold py-4 rounded-xl transition hover:bg-gray-200">
                     Cancel
                   </button>
                   <button type="submit" className="w-1/2 bg-green-600 hover:bg-green-700 text-white font-bold py-4 rounded-xl shadow-md active:scale-95 transition-transform">

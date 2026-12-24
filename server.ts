@@ -18,17 +18,16 @@ import { getPool, closePool } from "./src/db/index";
 
 console.log("=== KisaniSaathi Server Startup ===");
 const envVars = [
-  { key: "NEON_DATABASE_URL", required: true },
-  { key: "GEMINI_API_KEY", required: false },
-  { key: "OPENWEATHER_API_KEY", required: false },
-  { key: "DATAGOVIN_API_KEY", required: false },
-  { key: "BREVO_API_KEY", required: false },
-  { key: "FIREBASE_API_KEY", required: false },
-  { key: "FIREBASE_PROJECT_ID", required: false },
+  { key: "NEON_DATABASE_URL", isSet: Boolean(process.env.NEON_DATABASE_URL), required: true },
+  { key: "GEMINI_API_KEY", isSet: Boolean(process.env.GEMINI_API_KEY), required: false },
+  { key: "OPENWEATHER_API_KEY", isSet: Boolean(process.env.OPENWEATHER_API_KEY), required: false },
+  { key: "DATAGOVIN_API_KEY", isSet: Boolean(process.env.DATAGOVIN_API_KEY), required: false },
+  { key: "BREVO_API_KEY", isSet: Boolean(process.env.BREVO_API_KEY), required: false },
+  { key: "FIREBASE_API_KEY", isSet: Boolean(process.env.FIREBASE_API_KEY), required: false },
+  { key: "FIREBASE_PROJECT_ID", isSet: Boolean(process.env.FIREBASE_PROJECT_ID), required: false },
 ];
 
-envVars.forEach(({ key, required }) => {
-  const isSet = !!process.env[key];
+envVars.forEach(({ key, isSet, required }) => {
   console.log(`| ${key.padEnd(25)} | ${isSet ? "✅ SET" : required ? "❌ MISSING" : "⚠️ MISSING"} |`);
 });
 
@@ -201,20 +200,23 @@ async function startServer() {
   });
 
   // Graceful shutdown for Render restarts & deploys
-  const shutdown = async (signal: string) => {
+  const shutdown = (signal: string) => {
     console.log(`\nReceived ${signal}, shutting down gracefully...`);
-    server.close(async () => {
-      await closePool().catch(() => {});
-      process.exit(0);
+    server.close(() => {
+      void closePool().catch(() => undefined).finally(() => {
+        process.exit(0);
+      });
     });
-    setTimeout(() => process.exit(1), 10_000).unref();
+    setTimeout(() => {
+      process.exit(1);
+    }, 10_000).unref();
   };
   process.on("SIGTERM", () => {
-    void shutdown("SIGTERM");
+    shutdown("SIGTERM");
   });
   process.on("SIGINT", () => {
-    void shutdown("SIGINT");
+    shutdown("SIGINT");
   });
 }
 
-startServer();
+void startServer();

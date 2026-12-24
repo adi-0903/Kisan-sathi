@@ -7,13 +7,15 @@ import { useSyncState } from '../lib/store';
 import { parseLocalISODate } from '../lib/date';
 import { DepthProgressBar } from '../components/Motion3D';
 
+import type { CropRecord } from '../lib/models';
+
 type CropFilter = 'all' | 'healthy' | 'care' | 'sponsored';
 
 export function CropsScreen() {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
-  const [crops, setCrops] = useSyncState<any[]>('ks_crops', []);
+  const [crops, setCrops] = useSyncState<CropRecord[]>('ks_crops', []);
   const [filter, setFilter] = useState<CropFilter>('all');
 
   const [showAdd, setShowAdd] = useState(false);
@@ -100,7 +102,7 @@ export function CropsScreen() {
         <button
           type="button"
           aria-label="Add new crop"
-          onClick={() => setShowAdd(true)}
+          onClick={() => { setShowAdd(true); }}
           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full bg-[#005223] hover:bg-[#003916] text-white dark:bg-[#8ED799] dark:text-[#003916] text-xs font-semibold transition-transform active:scale-95 shrink-0"
         >
           <Plus size={16} strokeWidth={2.3} />
@@ -154,7 +156,7 @@ export function CropsScreen() {
                 key={chip.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setFilter(chip.id)}
+                onClick={() => { setFilter(chip.id); }}
                 className={`shrink-0 min-h-[36px] px-4 rounded-full text-xs font-semibold transition-colors ${
                   active
                     ? 'bg-[#005223] text-white dark:bg-[#8ED799] dark:text-[#003916]'
@@ -177,7 +179,7 @@ export function CropsScreen() {
               <button
                 key={crop.id}
                 type="button"
-                onClick={() => navigate(`/crops/${crop.id}`)}
+                onClick={() => { navigate(`/crops/${crop.id}`); }}
                 className="w-full text-left rounded-xl p-4 bg-white dark:bg-[#191D18] border border-[#BFC9BD]/80 dark:border-[#404940] shadow-[0_8px_22px_-10px_rgba(0,82,35,0.1)] dark:shadow-none flex flex-col gap-3.5 transition-transform active:scale-[0.99]"
               >
                 <div className="flex items-start justify-between gap-2.5">
@@ -274,7 +276,7 @@ export function CropsScreen() {
           {/* Dashed Add New Crop Plot Card */}
           <button
             type="button"
-            onClick={() => setShowAdd(true)}
+            onClick={() => { setShowAdd(true); }}
             className="w-full min-h-[54px] rounded-xl px-4 py-3 bg-[#F1F5ED]/75 dark:bg-[#141814]/70 border border-dashed border-[#7F8B7E] dark:border-[#4B554A] flex items-center justify-center gap-2 text-[14px] font-medium text-[#181D18] dark:text-[#E0E4DC] hover:border-[#005223] dark:hover:border-[#8ED799] transition-colors active:scale-[0.99]"
           >
             <Plus size={18} className="text-[#005223] dark:text-[#8ED799]" />
@@ -290,14 +292,14 @@ export function CropsScreen() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setShowAdd(false)}
+            onClick={() => { setShowAdd(false); }}
             className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 backdrop-blur-[2px] sm:items-center sm:p-4"
           >
             <motion.div
               role="dialog"
               aria-modal="true"
               aria-labelledby="add-crop-title"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); }}
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
@@ -311,7 +313,7 @@ export function CropsScreen() {
                 <button
                   type="button"
                   aria-label="Close modal"
-                  onClick={() => setShowAdd(false)}
+                  onClick={() => { setShowAdd(false); }}
                   className="w-10 h-10 bg-[#F1F5ED] dark:bg-[#232823] rounded-full text-[#404940] dark:text-[#BFC9BD] flex items-center justify-center"
                 >
                   <X size={18} />
@@ -326,7 +328,7 @@ export function CropsScreen() {
                   <input
                     required
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => { setName(e.target.value); }}
                     type="text"
                     placeholder="e.g. Wheat"
                     className="w-full min-h-[46px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-4 text-sm focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] dark:focus:border-[#8ED799] focus:outline-none text-[#181D18] dark:text-[#E0E4DC]"
@@ -338,7 +340,7 @@ export function CropsScreen() {
                   </label>
                   <input
                     value={variety}
-                    onChange={(e) => setVariety(e.target.value)}
+                    onChange={(e) => { setVariety(e.target.value); }}
                     type="text"
                     placeholder="e.g. PBW 826"
                     className="w-full min-h-[46px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-4 text-sm focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] dark:focus:border-[#8ED799] focus:outline-none text-[#181D18] dark:text-[#E0E4DC]"
@@ -352,7 +354,7 @@ export function CropsScreen() {
                     <input
                       required
                       value={sown}
-                      onChange={(e) => setSown(e.target.value)}
+                      onChange={(e) => { setSown(e.target.value); }}
                       type="date"
                       className="w-full min-h-[46px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-sm focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] dark:focus:border-[#8ED799] focus:outline-none text-[#181D18] dark:text-[#E0E4DC] [&::-webkit-calendar-picker-indicator]:dark:invert"
                     />
@@ -364,7 +366,7 @@ export function CropsScreen() {
                     <input
                       min="0"
                       value={area}
-                      onChange={(e) => setArea(e.target.value)}
+                      onChange={(e) => { setArea(e.target.value); }}
                       type="number"
                       step="0.1"
                       placeholder="e.g. 5"
@@ -388,7 +390,7 @@ export function CropsScreen() {
                         type="checkbox"
                         className="sr-only peer"
                         checked={isSponsored}
-                        onChange={(e) => setIsSponsored(e.target.checked)}
+                        onChange={(e) => { setIsSponsored(e.target.checked); }}
                       />
                       <div className="w-11 h-6 bg-[#BFC9BD] dark:bg-[#404940] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#C4841D]" />
                     </label>
@@ -402,7 +404,7 @@ export function CropsScreen() {
                       <input
                         min="0"
                         value={sponsorshipPrice}
-                        onChange={(e) => setSponsorshipPrice(e.target.value)}
+                        onChange={(e) => { setSponsorshipPrice(e.target.value); }}
                         type="number"
                         placeholder="e.g. 5000"
                         className="w-full min-h-[44px] font-tabular bg-white dark:bg-[#101410] border border-[#C4841D]/40 rounded-xl px-4 text-sm focus:ring-2 focus:ring-[#C4841D]/30 focus:outline-none text-[#181D18] dark:text-[#E0E4DC]"

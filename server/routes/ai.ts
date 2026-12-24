@@ -2,11 +2,21 @@ import { Router } from "express";
 import { aiLimiter } from "../middleware/rateLimiter";
 import { createErrorResponse } from "../utils/errors";
 import { isGeminiEnabled, initGemini } from "../services/ai";
+import { asyncHandler } from "../utils/security";
 
 const router = Router();
 
+const LANG_MAP = new Map<string, string>([
+  ["en", "English"],
+  ["hi", "Hindi"],
+  ["pa", "Punjabi"],
+  ["English", "English"],
+  ["Hindi", "Hindi"],
+  ["Punjabi", "Punjabi"],
+]);
+
 // Chat API
-router.post("/chat", aiLimiter, async (req, res) => {
+router.post("/chat", aiLimiter, asyncHandler(async (req, res) => {
   try {
     let { prompt, language, role } = req.body;
     
@@ -24,15 +34,7 @@ router.post("/chat", aiLimiter, async (req, res) => {
       return;
     }
 
-    const langMap: Record<string, string> = {
-      en: "English",
-      hi: "Hindi",
-      pa: "Punjabi",
-      English: "English",
-      Hindi: "Hindi",
-      Punjabi: "Punjabi",
-    };
-    language = langMap[String(language || "")] || "English";
+    language = LANG_MAP.get(String(language || "")) || "English";
     
     let systemPrompt = `You are KisanSaathi AI, a friendly agricultural assistant for Indian farmers. You help with crop advice, cattle health, weather interpretation, government schemes, and market prices. Always: 
 1. Respond in the same language the farmer uses (Hindi, Punjabi, or English). The preferred language is currently: ${language}
@@ -69,7 +71,7 @@ router.post("/chat", aiLimiter, async (req, res) => {
         },
       });
       aiText = response.text || "";
-    } catch (geminiError: any) {
+    } catch (geminiError: unknown) {
       console.error("Gemini Chat Error:", geminiError);
       res.status(502).json(
         createErrorResponse("Live AI service is temporarily unavailable. Please try again.", "BAD_GATEWAY")
@@ -79,14 +81,14 @@ router.post("/chat", aiLimiter, async (req, res) => {
 
     res.json({ response: aiText, isLive: true });
 
-  } catch (error: any) {
-    console.error("Chat API Error:", error.message || error);
+  } catch (error: unknown) {
+    console.error("Chat API Error:", error instanceof Error ? error.message : error);
     res.status(500).json(createErrorResponse("Failed to process chat request.", "INTERNAL_SERVER_ERROR"));
   }
-});
+}));
 
 // Vision API
-router.post("/vision", aiLimiter, async (req, res) => {
+router.post("/vision", aiLimiter, asyncHandler(async (req, res) => {
   try {
     let { imageBase64, language, role } = req.body;
     
@@ -109,21 +111,14 @@ router.post("/vision", aiLimiter, async (req, res) => {
       return;
     }
 
-    const byteLength = (base64Data.length * 3) / 4 - (base64Data.match(/==?$/) ? base64Data.match(/==?$/)![0].length : 0);
+    const paddingMatch = base64Data.match(/==?$/);
+    const byteLength = (base64Data.length * 3) / 4 - (paddingMatch ? paddingMatch[0].length : 0);
     if (byteLength > 4 * 1024 * 1024) {
       res.status(400).json(createErrorResponse("Invalid image. Only JPEG, PNG, WebP under 4MB are accepted.", "PAYLOAD_TOO_LARGE"));
       return;
     }
     
-    const langMap: Record<string, string> = {
-      en: "English",
-      hi: "Hindi",
-      pa: "Punjabi",
-      English: "English",
-      Hindi: "Hindi",
-      Punjabi: "Punjabi",
-    };
-    const resolvedLang = langMap[String(language || "")] || "English";
+    const resolvedLang = LANG_MAP.get(String(language || "")) || "English";
 
     let systemPrompt = `You are an agricultural expert. Analyse this crop image.
 Identify: 1) Crop type 2) Disease or pest if any 3) Severity (mild/moderate/severe) 4) Recommended treatment in simple language.
@@ -161,7 +156,7 @@ Respond in JSON format: { "crop": "name", "disease": "freshness status", "severi
         },
       });
       parsed = JSON.parse(response.text || "{}");
-    } catch (geminiError: any) {
+    } catch (geminiError: unknown) {
       console.error("Gemini Vision Error:", geminiError);
       res.status(502).json(
         createErrorResponse("Live Vision AI could not analyze this image right now. Please try again.", "BAD_GATEWAY")
@@ -171,10 +166,10 @@ Respond in JSON format: { "crop": "name", "disease": "freshness status", "severi
 
     res.json(parsed);
 
-  } catch (error: any) {
-    console.error("Vision API Error:", error.message || error);
+  } catch (error: unknown) {
+    console.error("Vision API Error:", error instanceof Error ? error.message : error);
     res.status(500).json(createErrorResponse("Failed to process vision request.", "INTERNAL_SERVER_ERROR"));
   }
-});
+}));
 
 export default router;

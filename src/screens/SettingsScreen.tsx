@@ -17,7 +17,7 @@ export function SettingsScreen() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const changeLang = (lang: string) => {
-    i18n.changeLanguage(lang);
+    void i18n.changeLanguage(lang);
     setNotice(null);
   };
 
@@ -43,7 +43,7 @@ export function SettingsScreen() {
       <ScreenHeader
         title={t("settings")}
         subtitle="Language, theme & security"
-        onBack={() => navigate(-1)}
+        onBack={() => { navigate(-1); }}
       />
 
       <div className="p-4 space-y-5 flex-1 pb-24">
@@ -68,7 +68,7 @@ export function SettingsScreen() {
                   key={item.code}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => changeLang(item.code)}
+                  onClick={() => { changeLang(item.code); }}
                   className={`w-full min-h-[48px] flex items-center justify-between px-4 text-sm rounded-xl font-semibold transition-all ${
                     active
                       ? 'bg-[#236B38]/12 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799] border border-[#005223]/25 dark:border-[#8ED799]/35'
@@ -166,7 +166,7 @@ export function SettingsScreen() {
             {!showPasswordChange ? (
               <button
                 type="button"
-                onClick={() => setShowPasswordChange(true)}
+                onClick={() => { setShowPasswordChange(true); }}
                 className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-[#F1F5ED] dark:bg-[#272B26] hover:bg-[#ECEFE7] dark:hover:bg-[#333832] text-[#181D18] dark:text-[#E0E4DC] rounded-xl transition-colors font-semibold text-sm border border-[#BFC9BD]/70 dark:border-[#404940]"
               >
                 <Key size={16} aria-hidden="true" />
@@ -183,7 +183,7 @@ export function SettingsScreen() {
                     type="password"
                     required
                     value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    onChange={(e) => { setCurrentPassword(e.target.value); }}
                     className="w-full min-h-[44px] px-3 bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl outline-none focus:border-[#005223] text-sm text-[#181D18] dark:text-[#E0E4DC]"
                   />
                 </div>
@@ -196,7 +196,7 @@ export function SettingsScreen() {
                     type="password"
                     required
                     value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
+                    onChange={(e) => { setNewPassword(e.target.value); }}
                     className="w-full min-h-[44px] px-3 bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl outline-none focus:border-[#005223] text-sm text-[#181D18] dark:text-[#E0E4DC]"
                   />
                 </div>

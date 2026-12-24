@@ -5,6 +5,8 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { IndianRupee, ArrowUpRight, ArrowDownRight, Plus, X, Download, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSyncState } from '../lib/store';
+import type { FinanceEntry } from '../lib/models';
+import { createSecureId } from '../lib/id';
 import { getLocalISODate, parseLocalISODate } from '../lib/date';
 import { motion, AnimatePresence } from 'motion/react';
 import { useSubscription } from '../lib/subscription';
@@ -17,7 +19,7 @@ export function FinanceScreen() {
   const navigate = useNavigate();
   const { isExpired } = useSubscription();
   const [showPremiumOptions, setShowPremiumOptions] = useState(false);
-  const [finances, setFinances] = useSyncState<any[]>('ks_finances', []);
+  const [finances, setFinances] = useSyncState<FinanceEntry[]>('ks_finances', []);
 
   // Finance modal state
   const [showAddFinance, setShowAddFinance] = useState(false);
@@ -33,7 +35,7 @@ export function FinanceScreen() {
     const category = financeCategory.trim();
     if (!Number.isFinite(amount) || amount <= 0 || !category) return;
     const newEntry = {
-      id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: createSecureId('fin'),
       type: financeType,
       amount,
       category,
@@ -53,8 +55,9 @@ export function FinanceScreen() {
     let income = 0;
     let expense = 0;
     finances.forEach(f => {
-      if (f.type === 'income') income += f.amount;
-      else expense += f.amount;
+      const amt = Number(f.amount) || 0;
+      if (f.type === 'income') income += amt;
+      else expense += amt;
     });
     return { income, expense, balance: income - expense };
   }, [finances]);
@@ -191,12 +194,12 @@ export function FinanceScreen() {
       <ScreenHeader
         title={t('finance', 'Financials')}
         subtitle="Income, expenses & PDF ledger"
-        onBack={() => navigate(-1)}
+        onBack={() => { navigate(-1); }}
         rightSlot={
           <button
             type="button"
             aria-label="Download financial PDF report"
-            onClick={handleDownloadPDF}
+            onClick={() => { void handleDownloadPDF(); }}
             className="w-10 h-10 rounded-full bg-[#236B38]/12 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799] flex items-center justify-center active:scale-95 transition-transform"
           >
             <Download size={18} />
@@ -286,7 +289,7 @@ export function FinanceScreen() {
                 <button
                   type="button"
                   aria-label={`Delete ${f.category}`}
-                  onClick={() => handleDeleteFinance(f.id)}
+                  onClick={() => { handleDeleteFinance(f.id); }}
                   className="w-8 h-8 flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] rounded-full transition-colors"
                 >
                   <Trash2 size={15} />
@@ -312,14 +315,14 @@ export function FinanceScreen() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setShowAddFinance(false)}
+            onClick={() => { setShowAddFinance(false); }}
             className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
           >
             <motion.div
               role="dialog"
               aria-modal="true"
               aria-labelledby="record-tx-title"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); }}
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
@@ -328,27 +331,27 @@ export function FinanceScreen() {
             >
               <div className="flex justify-between items-center mb-5">
                 <h3 id="record-tx-title" className="font-display text-xl text-[#181D18] dark:text-[#E0E4DC]">Record Transaction</h3>
-                <button type="button" aria-label="Close modal" onClick={() => setShowAddFinance(false)} className="w-10 h-10 rounded-full bg-[#F1F5ED] dark:bg-[#272B26] text-[#404940] dark:text-[#BFC9BD] flex items-center justify-center">
+                <button type="button" aria-label="Close modal" onClick={() => { setShowAddFinance(false); }} className="w-10 h-10 rounded-full bg-[#F1F5ED] dark:bg-[#272B26] text-[#404940] dark:text-[#BFC9BD] flex items-center justify-center">
                   <X size={18} />
                 </button>
               </div>
 
               <form onSubmit={handleAddFinance} className="space-y-4">
                 <div className="grid grid-cols-2 p-1 bg-[#ECEFE7] dark:bg-[#272B26] rounded-xl gap-1">
-                  <button type="button" onClick={() => setFinanceType('income')} className={`min-h-[42px] text-sm font-bold rounded-lg transition-all ${financeType === 'income' ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#005223] dark:text-[#8ED799] shadow-xs' : 'text-[#404940] dark:text-[#BFC9BD]'}`}>Income</button>
-                  <button type="button" onClick={() => setFinanceType('expense')} className={`min-h-[42px] text-sm font-bold rounded-lg transition-all ${financeType === 'expense' ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#BA1A1A] dark:text-red-400 shadow-xs' : 'text-[#404940] dark:text-[#BFC9BD]'}`}>Expense</button>
+                  <button type="button" onClick={() => { setFinanceType('income'); }} className={`min-h-[42px] text-sm font-bold rounded-lg transition-all ${financeType === 'income' ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#005223] dark:text-[#8ED799] shadow-xs' : 'text-[#404940] dark:text-[#BFC9BD]'}`}>Income</button>
+                  <button type="button" onClick={() => { setFinanceType('expense'); }} className={`min-h-[42px] text-sm font-bold rounded-lg transition-all ${financeType === 'expense' ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#BA1A1A] dark:text-red-400 shadow-xs' : 'text-[#404940] dark:text-[#BFC9BD]'}`}>Expense</button>
                 </div>
                 <div>
                   <label htmlFor="fin-amount" className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1.5">Amount (₹)</label>
-                  <input id="fin-amount" type="number" required min="0.01" step="0.01" value={financeAmount} onChange={e => setFinanceAmount(e.target.value)} className="w-full min-h-[48px] px-4 font-tabular bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] outline-none text-[#181D18] dark:text-[#E0E4DC] text-lg font-bold" placeholder="0" />
+                  <input id="fin-amount" type="number" required min="0.01" step="0.01" value={financeAmount} onChange={e => { setFinanceAmount(e.target.value); }} className="w-full min-h-[48px] px-4 font-tabular bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] outline-none text-[#181D18] dark:text-[#E0E4DC] text-lg font-bold" placeholder="0" />
                 </div>
                 <div>
                   <label htmlFor="fin-category" className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1.5">Category</label>
-                  <input id="fin-category" type="text" required value={financeCategory} onChange={e => setFinanceCategory(e.target.value)} className="w-full min-h-[48px] px-4 bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] outline-none text-[#181D18] dark:text-[#E0E4DC] text-sm" placeholder={financeType === 'income' ? "e.g., Sold Wheat" : "e.g., Seeds & Fertilizer"} />
+                  <input id="fin-category" type="text" required value={financeCategory} onChange={e => { setFinanceCategory(e.target.value); }} className="w-full min-h-[48px] px-4 bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] outline-none text-[#181D18] dark:text-[#E0E4DC] text-sm" placeholder={financeType === 'income' ? "e.g., Sold Wheat" : "e.g., Seeds & Fertilizer"} />
                 </div>
                 <div>
                   <label htmlFor="fin-date" className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1.5">Date</label>
-                  <input id="fin-date" type="date" required value={financeDate} onChange={e => setFinanceDate(e.target.value)} className="w-full min-h-[48px] px-4 bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] outline-none text-[#181D18] dark:text-[#E0E4DC] text-sm [&::-webkit-calendar-picker-indicator]:dark:invert" />
+                  <input id="fin-date" type="date" required value={financeDate} onChange={e => { setFinanceDate(e.target.value); }} className="w-full min-h-[48px] px-4 bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] outline-none text-[#181D18] dark:text-[#E0E4DC] text-sm [&::-webkit-calendar-picker-indicator]:dark:invert" />
                 </div>
                 <button type="submit" className="w-full min-h-[48px] mt-2 bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:text-[#003916] text-white rounded-xl font-bold shadow-sm active:scale-[0.98] transition-all">
                   Save Transaction
@@ -358,7 +361,7 @@ export function FinanceScreen() {
           </motion.div>
         )}
       </AnimatePresence>
-      <PremiumModal isOpen={showPremiumOptions} onClose={() => setShowPremiumOptions(false)} message="Your 30-day free trial has expired. Upgrade to download detailed reports." />
+      <PremiumModal isOpen={showPremiumOptions} onClose={() => { setShowPremiumOptions(false); }} message="Your 30-day free trial has expired. Upgrade to download detailed reports." />
     </div>
   );
 }

@@ -40,7 +40,7 @@ type AuthContextType = {
   pendingVerification: PendingVerification;
   setPendingVerification: (data: PendingVerification) => void;
   login: (phone: string, pin: string) => Promise<boolean>;
-  register: (data: any) => Promise<void>;
+  register: (data: Record<string, unknown>) => Promise<void>;
   setSessionUser: (userData: User, isLocalOnly?: boolean) => void;
   logout: () => void;
   updateUser: (updates: Partial<User>) => Promise<void>;
@@ -51,7 +51,7 @@ const AuthContext = createContext<AuthContextType | null>(null);
 const withTimeout = <T,>(promise: Promise<T>, ms: number = 15000): Promise<T> => {
   return Promise.race([
     promise,
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))
+    new Promise<T>((_, reject) => setTimeout(() => { reject(new Error('timeout')); }, ms))
   ]);
 };
 
@@ -129,7 +129,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
       setLoading(false);
     });
-    return () => unsubscribe();
+    return () => { unsubscribe(); };
   }, []);
 
   const setPendingVerification = (data: PendingVerification) => {
@@ -151,25 +151,26 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       try {
         await withTimeout(authClient.signIn(email, pin));
         return true;
-      } catch (authErr: any) {
-        console.warn("Auth sign-in failed, checking safe local fallback:", authErr.message);
+      } catch (authErr: unknown) {
+        const authErrMsg = authErr instanceof Error ? authErr.message : String(authErr);
+        console.warn("Auth sign-in failed, checking safe local fallback:", authErrMsg);
         
-        if (authErr.message === 'Invalid PIN') {
+        if (authErrMsg === 'Invalid PIN') {
           throw new Error("Invalid Security Code. Please try again.");
         }
         
-        if (authErr.message === 'timeout') {
+        if (authErrMsg === 'timeout') {
           throw new Error("Connection timed out. Please try again.");
         }
         
-        let userData: any = null;
+        let userData: (User & { pin?: string }) | null = null;
         let foundUser = false;
 
         const localUsersJson = localStorage.getItem('ks_db_users');
         if (localUsersJson) {
           try {
-            const localUsers = JSON.parse(localUsersJson);
-            const matched = localUsers.find((u: any) => u.phone && u.phone.replace(/\D/g, '') === cleanedPhone);
+            const localUsers = JSON.parse(localUsersJson) as Array<User & { pin?: string }>;
+            const matched = localUsers.find((u) => u.phone && u.phone.replace(/\D/g, '') === cleanedPhone);
             if (matched) {
               userData = matched;
               foundUser = true;
@@ -193,13 +194,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         
         throw new Error("No account found for this phone number. Please register first.");
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.error(e);
-      throw new Error(e.message || "Failed to sign in. Check your phone and Security Code.");
+      throw new Error(e instanceof Error ? e.message : "Failed to sign in. Check your phone and Security Code.");
     }
   };
 
-  const register = async (data: any) => {
+  const register = async (data: Record<string, unknown>) => {
     const cleanedPhone = String(data.phone || '').replace(/\D/g, '');
     const email = getFakeEmail(cleanedPhone);
 
@@ -245,7 +246,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     localStorage.setItem('ks_session_expiry', (Date.now() + 7 * 24 * 60 * 60 * 1000).toString());
     localStorage.removeItem('ks_is_local_only');
     saveToLocalUsersCache(registeredUser);
-    await authClient.signUp(email, getFakePassword(data.pin), {
+    await authClient.signUp(email, getFakePassword(String(data.pin || '')), {
       uid: registeredUser.uid,
       email: registeredUser.email,
       displayName: registeredUser.name,

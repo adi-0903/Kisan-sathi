@@ -9,8 +9,8 @@ export function SplashScreen() {
   const [stage, setStage] = useState(0);
 
   useEffect(() => {
-    const timer1 = setTimeout(() => setStage(1), 220);
-    const timer2 = setTimeout(() => setStage(2), 900);
+    const timer1 = setTimeout(() => { setStage(1); }, 220);
+    const timer2 = setTimeout(() => { setStage(2); }, 900);
     return () => {
       clearTimeout(timer1);
       clearTimeout(timer2);

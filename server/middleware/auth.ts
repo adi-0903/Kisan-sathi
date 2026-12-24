@@ -17,7 +17,8 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   if (!sessionUid) {
     // We can allow unauthenticated access to fetch products for guest browsing
     if (req.method === 'GET' && collection === 'products') {
-      return next();
+      next();
+      return;
     }
     return res.status(401).json({ error: "Unauthorized: Missing session token" });
   }

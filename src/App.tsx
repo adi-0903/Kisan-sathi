@@ -82,7 +82,7 @@ function BottomNav() {
                 type="button"
                 key={item.path}
                 aria-current={isActive ? 'page' : undefined}
-                onClick={() => navigate(item.path)}
+                onClick={() => { navigate(item.path); }}
                 whileTap={{ scale: 0.9 }}
                 className={`flex flex-col items-center justify-center min-h-[48px] w-full gap-1 transition-colors rounded-xl ${
                   isActive
@@ -121,7 +121,7 @@ function BottomNav() {
               key={item.path}
               type="button"
               aria-current={active ? 'page' : undefined}
-              onClick={() => navigate(item.path)}
+              onClick={() => { navigate(item.path); }}
               className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-transform active:scale-95 ${
                 active ? 'text-[#005223] dark:text-[#8ED799]' : 'text-[#404940] dark:text-[#BFC9BD]'
               }`}
@@ -137,7 +137,7 @@ function BottomNav() {
           <motion.button
             type="button"
             whileTap={{ scale: 0.92 }}
-            onClick={() => navigate('/ai')}
+            onClick={() => { navigate('/ai'); }}
             aria-label="Open Kisan GPT AI Assistant"
             className="w-14 h-14 rounded-full bg-[#005223] text-white border-2 border-[#FEB64D] shadow-[0_8px_22px_rgba(0,82,35,0.35),0_0_0_4px_#F7FAF3] dark:bg-[#8ED799] dark:text-[#003916] dark:border-[#101410] dark:shadow-[0_0_24px_rgba(142,215,153,0.45),0_6px_16px_rgba(0,0,0,0.55)] flex items-center justify-center"
           >
@@ -159,7 +159,7 @@ function BottomNav() {
               key={item.path}
               type="button"
               aria-current={active ? 'page' : undefined}
-              onClick={() => navigate(item.path)}
+              onClick={() => { navigate(item.path); }}
               className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-transform active:scale-95 ${
                 active ? 'text-[#005223] dark:text-[#8ED799]' : 'text-[#404940] dark:text-[#BFC9BD]'
               }`}
@@ -210,7 +210,7 @@ function FloatingAIFab() {
   return (
     <motion.button
       type="button"
-      onClick={() => navigate('/ai')}
+      onClick={() => { navigate('/ai'); }}
       aria-label="Ask Kisan GPT"
       whileHover={{ scale: 1.1, rotate: -4 }}
       whileTap={{ scale: 0.9 }}
@@ -244,13 +244,15 @@ function InnerApp() {
 
   useEffect(() => {
     // Attempt database synchronization on boot
-    syncLocalDataToFirestore();
+    void syncLocalDataToFirestore();
 
     const handleOnline = () => {
       setIsOnline(true);
-      syncLocalDataToFirestore();
+      void syncLocalDataToFirestore();
     };
-    const handleOffline = () => setIsOnline(false);
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -333,7 +335,7 @@ export default function App() {
     const timer = setTimeout(() => {
       setShowSplash(false);
     }, 1500);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); };
   }, []);
 
   return (

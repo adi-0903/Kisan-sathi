@@ -24,7 +24,7 @@ let recaptchaVerifier: RecaptchaVerifier | null = null;
 let recaptchaContainerId: string | null = null;
 
 function readViteConfig(): FirebaseWebConfig | null {
-  const env = (import.meta as any).env || {};
+  const env = import.meta.env as Record<string, string | undefined>;
   const apiKey = String(env.VITE_FIREBASE_API_KEY || '').trim();
   const authDomain = String(env.VITE_FIREBASE_AUTH_DOMAIN || '').trim();
   const projectId = String(env.VITE_FIREBASE_PROJECT_ID || '').trim();
@@ -101,13 +101,14 @@ export function clearFirebaseRecaptcha() {
   recaptchaContainerId = null;
 }
 
-export function mapFirebasePhoneError(err: any): string {
-  const code = String(err?.code || '');
+export function mapFirebasePhoneError(err: unknown): string {
+  const errObj = err as { code?: unknown; message?: unknown } | null;
+  const code = String(errObj?.code || '');
   switch (code) {
     case 'auth/billing-not-enabled':
       return 'Firebase Blaze plan is required to send real SMS. Enable billing in Firebase Console (first 10 SMS/day free) or use a Firebase test phone number.';
     case 'auth/operation-not-allowed': {
-      const msg = String(err?.message || '').toLowerCase();
+      const msg = String(errObj?.message || '').toLowerCase();
       if (msg.includes('region')) {
         return 'SMS to this region is not enabled yet. Enable India (+91) in Firebase Console → Authentication → Settings → SMS region policy.';
       }
@@ -134,7 +135,7 @@ export function mapFirebasePhoneError(err: any): string {
     case 'auth/app-not-authorized':
       return 'This app is not authorized for Firebase Phone Auth.';
     default:
-      return err?.message || 'Firebase Phone verification failed.';
+      return String(errObj?.message || 'Firebase Phone verification failed.');
   }
 }
 

@@ -35,8 +35,8 @@ export function LoginScreen() {
 
   useEffect(() => {
     if (resendTimer <= 0) return;
-    const id = setTimeout(() => setResendTimer((c) => c - 1), 1000);
-    return () => clearTimeout(id);
+    const id = setTimeout(() => { setResendTimer((c) => c - 1); }, 1000);
+    return () => { clearTimeout(id); };
   }, [resendTimer]);
 
   const showError = (msg: string) => {
@@ -81,9 +81,9 @@ export function LoginScreen() {
       } else {
         throw new Error(data.message || 'Failed to send verification code');
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Login OTP send error:', err);
-      showError(err.message || 'Could not send verification OTP. Please try again.');
+      showError(err instanceof Error ? err.message : 'Could not send verification OTP. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -126,7 +126,7 @@ export function LoginScreen() {
         throw new Error('Incorrect code. Please try again.');
       }
 
-      let userData: any = null;
+      let userData: Record<string, unknown> | null = null;
       let foundUser = false;
 
       try {
@@ -134,9 +134,9 @@ export function LoginScreen() {
           headers: { 'x-session-uid': 'otp_lookup' },
         });
         if (res.ok) {
-          const users = await res.json();
+          const users = (await res.json()) as Array<Record<string, unknown>>;
           const matched = users.find(
-            (u: any) => u.email && String(u.email).trim().toLowerCase() === cleanedEmail
+            (u) => Boolean(u.email) && String(u.email).trim().toLowerCase() === cleanedEmail
           );
           if (matched) {
             userData = matched;
@@ -150,9 +150,9 @@ export function LoginScreen() {
       if (!foundUser) {
         const localUsersJson = localStorage.getItem('ks_db_users');
         if (localUsersJson) {
-          const localUsers = JSON.parse(localUsersJson);
+          const localUsers = JSON.parse(localUsersJson) as Array<Record<string, unknown>>;
           const matched = localUsers.find(
-            (u: any) => u.email && String(u.email).trim().toLowerCase() === cleanedEmail
+            (u) => Boolean(u.email) && String(u.email).trim().toLowerCase() === cleanedEmail
           );
           if (matched) {
             userData = matched;
@@ -162,14 +162,14 @@ export function LoginScreen() {
       }
 
       if (foundUser && userData) {
-        setSessionUser(userData);
+        setSessionUser(userData as Parameters<typeof setSessionUser>[0]);
         navigate('/');
       } else {
         throw new Error('No account found for this email address. Please create an account first!');
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Login OTP Verification Error:', err);
-      showError(err.message || 'Invalid verification code. Please check and try again.');
+      showError(err instanceof Error ? err.message : 'Invalid verification code. Please check and try again.');
     } finally {
       setLoading(false);
     }
@@ -188,8 +188,8 @@ export function LoginScreen() {
       if (!success) {
         showError('Invalid phone number or Security Code');
       }
-    } catch (e: any) {
-      showError(e.message || 'Invalid phone number or Security Code');
+    } catch (e: unknown) {
+      showError(e instanceof Error ? e.message : 'Invalid phone number or Security Code');
     } finally {
       setLoading(false);
     }
@@ -202,7 +202,7 @@ export function LoginScreen() {
         <div className="bg-[#EEF4EC]/95 p-1 rounded-full grid grid-cols-2 gap-1 shadow-inner border border-emerald-900/10 mb-3.5">
           <button
             type="button"
-            onClick={() => switchMode('PIN')}
+            onClick={() => { switchMode('PIN'); }}
             className={`relative flex items-center justify-center gap-1.5 py-2 rounded-full text-[13px] font-bold transition-colors z-10 ${
               loginMode === 'PIN' ? 'text-white' : 'text-emerald-950/75'
             }`}
@@ -220,7 +220,7 @@ export function LoginScreen() {
 
           <button
             type="button"
-            onClick={() => switchMode('OTP')}
+            onClick={() => { switchMode('OTP'); }}
             className={`relative flex items-center justify-center gap-1.5 py-2 rounded-full text-[13px] font-bold transition-colors z-10 ${
               loginMode === 'OTP' ? 'text-white' : 'text-emerald-950/75'
             }`}
@@ -322,7 +322,7 @@ export function LoginScreen() {
 
               <button
                 type="button"
-                onClick={() => switchMode('OTP')}
+                onClick={() => { switchMode('OTP'); }}
                 className="w-full bg-[#E3F1E0]/95 hover:bg-[#D5E9D0] text-[#064A2D] font-bold text-[13px] py-2.5 rounded-full border border-emerald-700/20 flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
               >
                 <Mail size={15} />
@@ -350,7 +350,7 @@ export function LoginScreen() {
                     autoComplete="email"
                     autoFocus
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => { setEmail(e.target.value); }}
                     placeholder="you@example.com"
                     required
                     className="w-full bg-transparent py-3 text-[15px] font-semibold text-gray-900 placeholder:text-gray-400 focus:outline-none"
@@ -434,7 +434,7 @@ export function LoginScreen() {
                 <button
                   type="button"
                   disabled={resendTimer > 0 || loading}
-                  onClick={sendOtpRequest}
+                  onClick={() => { void sendOtpRequest(); }}
                   className="inline-flex items-center gap-1 text-emerald-700 disabled:text-gray-400"
                 >
                   <RefreshCw size={12} />
@@ -452,7 +452,7 @@ export function LoginScreen() {
           {t('dont_have_account', "Don't have an account?")}{' '}
           <button
             type="button"
-            onClick={() => navigate('/register')}
+            onClick={() => { navigate('/register'); }}
             className="font-extrabold text-[#0A623C] hover:underline"
           >
             {t('create_account_cta', 'Create Account')}

@@ -27,7 +27,7 @@ export function FarmerDirectoryScreen() {
       setFarmers(Array.isArray(items) ? items : []);
       setLoading(false);
     });
-    return () => unsub();
+    return () => { unsub(); };
   }, []);
 
   const q = searchQuery.trim().toLowerCase();
@@ -43,8 +43,11 @@ export function FarmerDirectoryScreen() {
 
   const handleContact = (farmer: Farmer) => {
     const cleaned = (farmer.phone || '').replace(/\D/g, '');
-    if (cleaned.length >= 10) {
-      window.location.href = `tel:+${cleaned.length === 10 ? '91' + cleaned : cleaned}`;
+    if (/^\d{10,15}$/.test(cleaned)) {
+      const normalized = cleaned.length === 10 ? `91${cleaned}` : cleaned;
+      const anchor = document.createElement('a');
+      anchor.href = `tel:+${normalized}`;
+      anchor.click();
     }
   };
 
@@ -72,7 +75,7 @@ export function FarmerDirectoryScreen() {
             type="text"
             aria-label="Search farmers by name, village, or district"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setSearchQuery(e.target.value); }}
             placeholder="Search farmers by name, village, or district..."
             className="w-full min-h-[46px] bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/70 dark:placeholder:text-[#BFC9BD]/70 rounded-xl pl-10 pr-4 text-sm font-medium outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223]"
           />
@@ -122,7 +125,7 @@ export function FarmerDirectoryScreen() {
                         </p>
                       </div>
                     </div>
-                    {farmer.rating !== undefined && farmer.rating !== null && (
+                    {farmer.rating != null && (
                       <div className="flex items-center gap-0.5 shrink-0 bg-[#FEB64D]/25 dark:bg-[#FEB64D]/15 text-[#835400] dark:text-[#FEB64D] px-2.5 py-1 rounded-full text-xs font-bold font-tabular">
                         <Star size={11} className="fill-current" aria-hidden="true" />
                         {farmer.rating}
@@ -140,7 +143,7 @@ export function FarmerDirectoryScreen() {
                     <button
                       type="button"
                       disabled={!hasPhone}
-                      onClick={() => handleContact(farmer)}
+                      onClick={() => { handleContact(farmer); }}
                       className={`min-h-[42px] px-3 rounded-xl flex items-center justify-center gap-1.5 font-bold text-xs transition-colors ${
                         hasPhone
                           ? 'bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:text-[#003916] text-white'

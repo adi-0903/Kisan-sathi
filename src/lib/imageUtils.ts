@@ -14,10 +14,10 @@ export function compressImageFile(file: File, maxDim = 640, quality = 0.78): Pro
     }
 
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.onerror = () => { reject(new Error('Failed to read image file.')); };
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error('Could not decode image file.'));
+      img.onerror = () => { reject(new Error('Could not decode image file.')); };
       img.onload = () => {
         let { width, height } = img;
         if (width > maxDim || height > maxDim) {

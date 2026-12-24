@@ -100,7 +100,7 @@ router.post("/register", authLimiter, (req, res) => {
       const hashedPin = await hashPin(pinStr);
       const now = new Date().toISOString();
 
-      const result = await db.transaction(async (tx: typeof db) => {
+      const result = await db.transaction(async (tx) => {
         await acquireUserIdentityLock(tx);
 
         const conflict = await findUserConflict(tx, {

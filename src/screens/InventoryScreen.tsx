@@ -4,6 +4,7 @@ import { Package, AlertCircle, Plus, Edit2, Trash2 } from 'lucide-react';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { useNavigate } from 'react-router-dom';
 import { useSyncState } from '../lib/store';
+import { createSecureId } from '../lib/id';
 import { motion } from 'motion/react';
 
 export interface InventoryItem {
@@ -52,7 +53,7 @@ export function InventoryScreen() {
     if (editingId) {
       setItems(items.map(item => item.id === editingId ? { ...item, ...cleanItem } : item));
     } else {
-      setItems([...items, { ...cleanItem, id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}` }]);
+      setItems([...items, { ...cleanItem, id: createSecureId('inv') }]);
     }
     resetForm();
   };
@@ -75,7 +76,7 @@ export function InventoryScreen() {
       <ScreenHeader
         title={t('inventory')}
         subtitle={`${items.length} items • ${lowStockItems.length} low stock`}
-        onBack={() => navigate(-1)}
+        onBack={() => { navigate(-1); }}
         rightSlot={
           <button
             type="button"
@@ -110,19 +111,19 @@ export function InventoryScreen() {
 
             <div>
               <label htmlFor="inv-name" className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Item Name</label>
-              <input id="inv-name" required value={formData.name || ''} onChange={e => setFormData({...formData, name: e.target.value})} className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3.5 text-sm" placeholder="e.g. Urea 46%, Wheat Seeds" />
+              <input id="inv-name" required value={formData.name || ''} onChange={e => { setFormData({...formData, name: e.target.value}); }} className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3.5 text-sm" placeholder="e.g. Urea 46%, Wheat Seeds" />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="inv-cat" className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Category</label>
-                <select id="inv-cat" value={formData.category} onChange={e => setFormData({...formData, category: e.target.value as InventoryItem['category']})} className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-sm">
+                <select id="inv-cat" value={formData.category} onChange={e => { setFormData({...formData, category: e.target.value as InventoryItem['category']}); }} className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-sm">
                   {categories.map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
               <div>
                 <label htmlFor="inv-unit" className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Unit</label>
-                <select id="inv-unit" value={formData.unit} onChange={e => setFormData({...formData, unit: e.target.value})} className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-sm">
+                <select id="inv-unit" value={formData.unit} onChange={e => { setFormData({...formData, unit: e.target.value}); }} className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-sm">
                   {units.map(u => <option key={u} value={u}>{u}</option>)}
                 </select>
               </div>
@@ -131,11 +132,11 @@ export function InventoryScreen() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="inv-qty" className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Quantity</label>
-                <input id="inv-qty" required type="number" min="0" step="0.1" value={formData.quantity ?? ''} onChange={e => setFormData({...formData, quantity: e.target.value === '' ? undefined : parseFloat(e.target.value)})} className="w-full min-h-[44px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-sm" />
+                <input id="inv-qty" required type="number" min="0" step="0.1" value={formData.quantity ?? ''} onChange={e => { setFormData({...formData, quantity: e.target.value === '' ? undefined : parseFloat(e.target.value)}); }} className="w-full min-h-[44px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-sm" />
               </div>
               <div>
                 <label htmlFor="inv-thresh" className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1">Alert Below</label>
-                <input id="inv-thresh" required type="number" min="0" step="0.1" value={formData.lowStockThreshold ?? ''} onChange={e => setFormData({...formData, lowStockThreshold: e.target.value === '' ? undefined : parseFloat(e.target.value)})} className="w-full min-h-[44px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-sm" />
+                <input id="inv-thresh" required type="number" min="0" step="0.1" value={formData.lowStockThreshold ?? ''} onChange={e => { setFormData({...formData, lowStockThreshold: e.target.value === '' ? undefined : parseFloat(e.target.value)}); }} className="w-full min-h-[44px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-sm" />
               </div>
             </div>
 
@@ -154,7 +155,7 @@ export function InventoryScreen() {
               </div>
               <p className="font-display text-base text-[#181D18] dark:text-[#E0E4DC]">Inventory is empty</p>
               <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-1">Track seeds, fertilizers, pesticides, and harvest stock.</p>
-              <button type="button" onClick={() => setIsAdding(true)} className="mt-4 min-h-[42px] px-5 rounded-full bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] text-xs font-bold">
+              <button type="button" onClick={() => { setIsAdding(true); }} className="mt-4 min-h-[42px] px-5 rounded-full bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] text-xs font-bold">
                 Add items to stock
               </button>
             </div>
@@ -186,8 +187,8 @@ export function InventoryScreen() {
                       <div className="text-[10px] text-[#404940] dark:text-[#BFC9BD] uppercase font-bold">{item.unit}</div>
                     </div>
                     <div className="flex flex-col gap-1.5">
-                      <button type="button" aria-label={`Edit ${item.name}`} onClick={() => editItem(item)} className="w-8 h-8 flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#005223] bg-[#F1F5ED] dark:bg-[#272B26] rounded-lg"><Edit2 size={14}/></button>
-                      <button type="button" aria-label={`Delete ${item.name}`} onClick={() => deleteItem(item.id)} className="w-8 h-8 flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] bg-[#F1F5ED] dark:bg-[#272B26] rounded-lg"><Trash2 size={14}/></button>
+                      <button type="button" aria-label={`Edit ${item.name}`} onClick={() => { editItem(item); }} className="w-8 h-8 flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#005223] bg-[#F1F5ED] dark:bg-[#272B26] rounded-lg"><Edit2 size={14}/></button>
+                      <button type="button" aria-label={`Delete ${item.name}`} onClick={() => { deleteItem(item.id); }} className="w-8 h-8 flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] bg-[#F1F5ED] dark:bg-[#272B26] rounded-lg"><Trash2 size={14}/></button>
                     </div>
                   </div>
                 </motion.div>

@@ -1,4 +1,5 @@
 // Custom DB and Auth Client for Neon DB and API endpoints
+import { createSecureId } from './id';
 
 interface MockUser {
   uid: string;
@@ -36,8 +37,8 @@ function triggerAuthListeners() {
   });
 }
 
-function getAuthHeaders(extraHeaders: any = {}) {
-  const headers: any = { ...extraHeaders };
+function getAuthHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { ...extraHeaders };
   if (mockCurrentUser && mockCurrentUser.uid) {
     headers['x-session-uid'] = mockCurrentUser.uid;
   }
@@ -46,11 +47,14 @@ function getAuthHeaders(extraHeaders: any = {}) {
 
 const getFakePassword = (pin: string) => `${pin}000000`.substring(0, 6);
 
+type DbDoc = Record<string, unknown> & { id?: string; uid?: string; createdAt?: string };
+type QueryConstraint = { field: string; op: string; value: unknown };
+
 // --- AUTH CLIENT ---
 export const authClient = {
   getCurrentUser: () => mockCurrentUser,
 
-  signIn: async (email: string, pinCodeFakePassword: any) => {
+  signIn: async (email: string, pinCodeFakePassword: string) => {
     const phone = email.split('@')[0];
     
     try {
@@ -61,7 +65,10 @@ export const authClient = {
       });
       
       if (res.ok) {
-        const data = await res.json();
+        const data = (await res.json()) as {
+          success?: boolean;
+          user?: { uid?: string; name?: string; phone?: string };
+        };
         if (data.success && data.user) {
           mockCurrentUser = {
             uid: data.user.uid || `user_${phone}`,
@@ -73,12 +80,13 @@ export const authClient = {
           return { user: mockCurrentUser };
         }
       } else {
-        const err = await res.json().catch(() => ({}));
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(err.error || "Invalid PIN");
       }
-    } catch (err: any) {
-      console.warn("Signin fetch failed, checking local cache:", err.message);
-      if (err.message === "Invalid PIN" || err.message === "User not found") {
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      console.warn("Signin fetch failed, checking local cache:", errMsg);
+      if (errMsg === "Invalid PIN" || errMsg === "User not found") {
         throw err;
       }
     }
@@ -87,8 +95,13 @@ export const authClient = {
     try {
       const localUsersJson = localStorage.getItem('ks_db_users');
       if (localUsersJson) {
-        const localUsers = JSON.parse(localUsersJson);
-        const matched = localUsers.find((u: any) => u.phone && u.phone.replace(/\D/g, '') === phone);
+        const localUsers = JSON.parse(localUsersJson) as Array<{
+          uid?: string;
+          name?: string;
+          phone?: string;
+          pin?: string;
+        }>;
+        const matched = localUsers.find((u) => u.phone && u.phone.replace(/\D/g, '') === phone);
         if (matched && (matched.pin === pinCodeFakePassword || getFakePassword(matched.pin || '') === pinCodeFakePassword)) {
           mockCurrentUser = {
             uid: matched.uid || `user_${phone}`,
@@ -107,7 +120,7 @@ export const authClient = {
     throw new Error("auth/user-not-found");
   },
 
-  signUp: async (email: string, pinCodeFakePassword: any, overrideUser?: { uid: string; email: string | null; displayName: string | null; phoneNumber: string | null }) => {
+  signUp: async (email: string, _pinCodeFakePassword: string, overrideUser?: { uid: string; email: string | null; displayName: string | null; phoneNumber: string | null }) => {
     const phone = email.split('@')[0];
     mockCurrentUser = overrideUser ? { ...overrideUser } : {
       uid: `user_${phone}`,
@@ -149,26 +162,38 @@ export const authClient = {
 
 
 // --- DATABASE CLIENT ---
-const inMemoryDb: Record<string, any[]> = {};
+const inMemoryDb = new Map<string, DbDoc[]>();
 
-function getLocalCollection(collectionName: string): any[] {
-  if (inMemoryDb[collectionName]) {
-    return inMemoryDb[collectionName];
-  }
-  return [];
+function getLocalCollection(collectionName: string): DbDoc[] {
+  return inMemoryDb.get(collectionName) ?? [];
 }
 
-function saveLocalCollection(collectionName: string, items: any[]) {
-  inMemoryDb[collectionName] = items;
+function saveLocalCollection(collectionName: string, items: DbDoc[]) {
+  inMemoryDb.set(collectionName, items);
 }
 
 // Shared active database listeners for mock real-time updates
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Listener = {
   collectionName: string;
-  constraints: Array<{ field: string; op: string; value: any }>;
+  constraints: QueryConstraint[];
   callback: (items: any[]) => void;
 };
 const localListeners: Listener[] = [];
+
+function compareConstraint(itemVal: unknown, op: string, value: unknown): boolean {
+  if (op === '==') return itemVal === value;
+  if (op === '!=') return itemVal !== value;
+  if (op === '>=') {
+    if (typeof itemVal === 'number' && typeof value === 'number') return itemVal >= value;
+    return String(itemVal ?? '') >= String(value ?? '');
+  }
+  if (op === '<=') {
+    if (typeof itemVal === 'number' && typeof value === 'number') return itemVal <= value;
+    return String(itemVal ?? '') <= String(value ?? '');
+  }
+  return true;
+}
 
 function triggerLocalListeners(collectionName: string) {
   const items = getLocalCollection(collectionName);
@@ -177,17 +202,13 @@ function triggerLocalListeners(collectionName: string) {
   matchedListeners.forEach(l => {
     let filtered = [...items];
     l.constraints.forEach(c => {
-      if (c) {
-        const { field, op, value } = c;
-        filtered = filtered.filter(item => {
-          const itemVal = item[field];
-          if (op === '==') return itemVal === value;
-          if (op === '!=') return itemVal !== value;
-          if (op === '>=') return itemVal >= value;
-          if (op === '<=') return itemVal <= value;
-          return true;
-        });
-      }
+      const { field, op, value } = c;
+      filtered = filtered.filter(item => {
+        const itemVal = Object.prototype.hasOwnProperty.call(item, field)
+          ? Reflect.get(item, field)
+          : undefined;
+        return compareConstraint(itemVal, op, value);
+      });
     });
 
     l.callback(filtered);
@@ -195,9 +216,9 @@ function triggerLocalListeners(collectionName: string) {
 }
 
 export const dbClient = {
-  add: async (collectionName: string, data: any) => {
-    const newId = Math.random().toString(36).substring(2, 10);
-    const docData = {
+  add: async (collectionName: string, data: DbDoc) => {
+    const newId = createSecureId();
+    const docData: DbDoc = {
       id: newId,
       uid: newId,
       ...data,
@@ -214,12 +235,13 @@ export const dbClient = {
       if (!res.ok) {
         const text = await res.text();
         let msg = text;
-        try { msg = JSON.parse(text)?.error || text; } catch {}
+        try { msg = (JSON.parse(text) as { error?: string })?.error || text; } catch {}
         throw new Error(msg || "Failed to save data");
       }
-    } catch (e: any) {
-      console.error("Neon DB add failed:", e.message);
-      throw new Error(e.message || "Failed to save data directly to PostgreSQL");
+    } catch (e: unknown) {
+      const errMsg = e instanceof Error ? e.message : String(e);
+      console.error("Neon DB add failed:", errMsg);
+      throw new Error(errMsg || "Failed to save data directly to PostgreSQL");
     }
 
     // Update in-memory cache for immediate UI responsiveness
@@ -231,8 +253,8 @@ export const dbClient = {
     return { id: newId };
   },
 
-  set: async (collectionName: string, docId: string, data: any) => {
-    const docData = { id: docId, uid: docId, ...data };
+  set: async (collectionName: string, docId: string, data: DbDoc) => {
+    const docData: DbDoc = { id: docId, uid: docId, ...data };
 
     // Write directly to Neon DB Postgres via API
     try {
@@ -244,12 +266,13 @@ export const dbClient = {
       if (!res.ok) {
         const text = await res.text();
         let msg = text;
-        try { msg = JSON.parse(text)?.error || text; } catch {}
+        try { msg = (JSON.parse(text) as { error?: string })?.error || text; } catch {}
         throw new Error(msg || "Failed to save data");
       }
-    } catch (e: any) {
-      console.error("Neon DB set failed:", e.message);
-      throw new Error(e.message || "Failed to save data directly to PostgreSQL");
+    } catch (e: unknown) {
+      const errMsg = e instanceof Error ? e.message : String(e);
+      console.error("Neon DB set failed:", errMsg);
+      throw new Error(errMsg || "Failed to save data directly to PostgreSQL");
     }
 
     // Update in-memory cache for immediate UI responsiveness
@@ -266,7 +289,8 @@ export const dbClient = {
 
   get: async (collectionName: string, docId: string) => {
     try {
-      const res = await fetch(`/api/db/get?collection=${collectionName}&docId=${docId}`, {
+      const qs = new URLSearchParams({ collection: collectionName, docId });
+      const res = await fetch(`/api/db/get?${qs.toString()}`, {
         headers: getAuthHeaders()
       });
       if (res.status === 404) {
@@ -278,7 +302,7 @@ export const dbClient = {
       if (!res.ok) {
         throw new Error(await res.text());
       }
-      const data = await res.json();
+      const data = (await res.json()) as DbDoc;
       
       // Update in-memory cache
       const items = getLocalCollection(collectionName);
@@ -294,13 +318,13 @@ export const dbClient = {
         exists: true,
         data: data
       };
-    } catch (e: any) {
-      console.error("Neon DB get failed:", e.message);
+    } catch (e: unknown) {
+      console.error("Neon DB get failed:", e instanceof Error ? e.message : String(e));
       throw e;
     }
   },
 
-  update: async (collectionName: string, docId: string, data: any) => {
+  update: async (collectionName: string, docId: string, data: DbDoc) => {
     // Write directly to Neon DB Postgres via API
     try {
       const res = await fetch('/api/db/update', {
@@ -311,12 +335,13 @@ export const dbClient = {
       if (!res.ok) {
         const text = await res.text();
         let msg = text;
-        try { msg = JSON.parse(text)?.error || text; } catch {}
+        try { msg = (JSON.parse(text) as { error?: string })?.error || text; } catch {}
         throw new Error(msg || "Failed to update data");
       }
-    } catch (e: any) {
-      console.error("Neon DB update failed:", e.message);
-      throw new Error(e.message || "Failed to update data directly in PostgreSQL");
+    } catch (e: unknown) {
+      const errMsg = e instanceof Error ? e.message : String(e);
+      console.error("Neon DB update failed:", errMsg);
+      throw new Error(errMsg || "Failed to update data directly in PostgreSQL");
     }
 
     // Update in-memory cache
@@ -340,9 +365,10 @@ export const dbClient = {
       if (!res.ok) {
         throw new Error(await res.text());
       }
-    } catch (e: any) {
-      console.error("Neon DB delete failed:", e.message);
-      throw new Error(e.message || "Failed to delete data directly from PostgreSQL");
+    } catch (e: unknown) {
+      const errMsg = e instanceof Error ? e.message : String(e);
+      console.error("Neon DB delete failed:", errMsg);
+      throw new Error(errMsg || "Failed to delete data directly from PostgreSQL");
     }
 
     // Update in-memory cache
@@ -352,7 +378,8 @@ export const dbClient = {
     triggerLocalListeners(collectionName);
   },
 
-  subscribe: (collectionName: string, constraints: Array<{ field: string; op: string; value: any }>, callback: (items: any[]) => void) => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  subscribe: (collectionName: string, constraints: QueryConstraint[], callback: (items: any[]) => void) => {
     const listener: Listener = {
       collectionName,
       constraints,
@@ -360,20 +387,16 @@ export const dbClient = {
     };
     localListeners.push(listener);
 
-    const emitData = (items: any[]) => {
+    const emitData = (items: DbDoc[]) => {
       let filtered = [...items];
       constraints.forEach(c => {
-        if (c) {
-          const { field, op, value } = c;
-          filtered = filtered.filter(item => {
-            const itemVal = item[field];
-            if (op === '==') return itemVal === value;
-            if (op === '!=') return itemVal !== value;
-            if (op === '>=') return itemVal >= value;
-            if (op === '<=') return itemVal <= value;
-            return true;
-          });
-        }
+        const { field, op, value } = c;
+        filtered = filtered.filter(item => {
+          const itemVal = Object.prototype.hasOwnProperty.call(item, field)
+            ? Reflect.get(item, field)
+            : undefined;
+          return compareConstraint(itemVal, op, value);
+        });
       });
 
       callback(filtered);
@@ -386,25 +409,28 @@ export const dbClient = {
     // 2. Fetch from Neon DB Postgres immediately to sync state
     const fetchFromBackend = async () => {
       try {
-        const res = await fetch(`/api/db/list?collection=${collectionName}`, {
+        const qs = new URLSearchParams({ collection: collectionName });
+        const res = await fetch(`/api/db/list?${qs.toString()}`, {
           headers: getAuthHeaders()
         });
         if (res.ok) {
-          const backendItems = await res.json();
+          const backendItems = (await res.json()) as DbDoc[];
           
           // Overwrite the in-memory cache directly with backend items
           saveLocalCollection(collectionName, backendItems);
           emitData(backendItems);
         }
-      } catch (e: any) {
-        console.warn(`Neon DB list fetch for ${collectionName} failed:`, e.message);
+      } catch (e: unknown) {
+        console.warn(`Neon DB list fetch for ${collectionName} failed:`, e instanceof Error ? e.message : String(e));
       }
     };
 
-    fetchFromBackend();
+    void fetchFromBackend();
 
     // 3. Set up periodic poll every 10 seconds to keep clients synchronized
-    const intervalId = setInterval(fetchFromBackend, 10000);
+    const intervalId = setInterval(() => {
+      void fetchFromBackend();
+    }, 10000);
 
     return () => {
       clearInterval(intervalId);

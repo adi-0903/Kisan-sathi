@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../../src/db/index.js";
 import { appData } from "../../src/db/schema.js";
 import { classifyCommodity, type MarketCategory, type MarketUnit } from "../../src/lib/marketCategory.js";
+import { asyncHandler, safeExternalFetch } from "../utils/security";
 
 export type { MarketCategory, MarketUnit };
 
@@ -72,10 +73,12 @@ async function fetchAgmarknetRecords(
           limit: perLimit,
           "filters[commodity]": commodity,
         });
-        const resp = await fetch(`${baseUrl}?${params.toString()}`);
+        const targetUrl = new URL(baseUrl);
+        targetUrl.search = params.toString();
+        const resp = await safeExternalFetch(targetUrl.toString());
         if (!resp.ok) return [];
         const data = (await resp.json()) as { records?: Array<Record<string, unknown>> };
-        return Array.isArray(data?.records) ? data.records : [];
+        return Array.isArray(data.records) ? data.records : [];
       })
     );
     return results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
@@ -91,7 +94,9 @@ async function fetchAgmarknetRecords(
     params.set("filters[commodity]", commodityFilter);
   }
 
-  const firstResp = await fetch(`${baseUrl}?${params.toString()}`);
+  const firstUrl = new URL(baseUrl);
+  firstUrl.search = params.toString();
+  const firstResp = await safeExternalFetch(firstUrl.toString());
   if (!firstResp.ok) {
     throw Object.assign(new Error(`Market API Error: ${firstResp.statusText}`), {
       status: firstResp.status,
@@ -102,17 +107,19 @@ async function fetchAgmarknetRecords(
     total?: number;
     records?: Array<Record<string, unknown>>;
   };
-  let records = Array.isArray(firstData?.records) ? firstData.records : [];
-  const total = Number(firstData?.total) || records.length;
+  let records = Array.isArray(firstData.records) ? firstData.records : [];
+  const total = Number(firstData.total) || records.length;
 
   // Fetch one additional page if state exceeds 1,000 lots so crops aren't truncated
   if (!commodityFilter && total > records.length && records.length === 1000) {
     params.set("offset", "1000");
     try {
-      const nextResp = await fetch(`${baseUrl}?${params.toString()}`);
+      const nextUrl = new URL(baseUrl);
+      nextUrl.search = params.toString();
+      const nextResp = await safeExternalFetch(nextUrl.toString());
       if (nextResp.ok) {
         const nextData = (await nextResp.json()) as { records?: Array<Record<string, unknown>> };
-        if (Array.isArray(nextData?.records)) {
+        if (Array.isArray(nextData.records)) {
           records = records.concat(nextData.records);
         }
       }
@@ -124,7 +131,7 @@ async function fetchAgmarknetRecords(
   return records;
 }
 
-router.get("/", dataLimiter, async (req, res) => {
+router.get("/", dataLimiter, asyncHandler(async (req, res) => {
   try {
     const state = normalizeState(req.query.state);
     const rawCommodity = typeof req.query.commodity === "string" ? req.query.commodity.trim() : "";
@@ -151,24 +158,29 @@ router.get("/", dataLimiter, async (req, res) => {
     let records: Array<Record<string, unknown>>;
     try {
       records = await fetchAgmarknetRecords(apiKey, state, commodityFilter);
-    } catch (fetchErr: any) {
-      const status = typeof fetchErr?.status === "number" ? fetchErr.status : 502;
+    } catch (fetchErr: unknown) {
+      const errObj = fetchErr as { status?: unknown; message?: string } | null;
+      const status = typeof errObj?.status === "number" ? errObj.status : 502;
       res
         .status(status)
-        .json(createErrorResponse(fetchErr?.message || "Market API Error", "BAD_GATEWAY"));
+        .json(createErrorResponse(errObj?.message || "Market API Error", "BAD_GATEWAY"));
       return;
     }
 
     // Load date-aware price history from DB (v2 key prevents legacy bad baselines like Cauliflower -72%)
     const stateKey = state.toLowerCase().replace(/\s+/g, "_");
     const historyDocId = `market_cache:history_v2_${stateKey}`;
-    let history: Record<string, StoredPriceRecord> = {};
+    const historyMap = new Map<string, StoredPriceRecord>();
     try {
       const [row] = await db.select().from(appData).where(eq(appData.id, historyDocId));
       if (row) {
-        const parsed = JSON.parse(row.data);
-        if (parsed && typeof parsed === "object") {
-          history = parsed;
+        const parsed = JSON.parse(row.data) as unknown;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          for (const [k, v] of Object.entries(parsed as Record<string, StoredPriceRecord>)) {
+            if (k !== "__proto__" && k !== "constructor" && k !== "prototype") {
+              historyMap.set(k, v);
+            }
+          }
         }
       }
     } catch (err) {
@@ -199,29 +211,29 @@ router.get("/", dataLimiter, async (req, res) => {
       if (seenLots.has(lotKey)) continue;
       seenLots.add(lotKey);
 
-      const prevRecord = history[lotKey];
+      const prevRecord = historyMap.get(lotKey);
       let yesterdayPrice: number | null = null;
       let change: number | null = null;
 
       if (!prevRecord) {
-        history[lotKey] = { price: currentPrice, date: arrivalKey };
+        historyMap.set(lotKey, { price: currentPrice, date: arrivalKey });
       } else if (prevRecord.date === arrivalKey) {
         if (typeof prevRecord.prevPrice === "number" && prevRecord.prevPrice > 0) {
           yesterdayPrice = prevRecord.prevPrice;
           change = Number((((currentPrice - yesterdayPrice) / yesterdayPrice) * 100).toFixed(2));
         }
-        history[lotKey] = { ...prevRecord, price: currentPrice };
+        historyMap.set(lotKey, { ...prevRecord, price: currentPrice });
       } else {
         yesterdayPrice = prevRecord.price;
         if (yesterdayPrice > 0) {
           change = Number((((currentPrice - yesterdayPrice) / yesterdayPrice) * 100).toFixed(2));
         }
-        history[lotKey] = {
+        historyMap.set(lotKey, {
           price: currentPrice,
           date: arrivalKey,
           prevPrice: prevRecord.price,
           prevDate: prevRecord.date,
-        };
+        });
       }
 
       const { category, unit } = classifyCommodity(crop);
@@ -252,18 +264,19 @@ router.get("/", dataLimiter, async (req, res) => {
 
     // Persist updated v2 history
     try {
+      const serializedHistory = JSON.stringify(Object.fromEntries(historyMap.entries()));
       const nowIso = new Date().toISOString();
       await db.insert(appData).values({
         id: historyDocId,
         collection: "market_cache",
         docId: `history_v2_${stateKey}`,
-        data: JSON.stringify(history),
+        data: serializedHistory,
         createdAt: nowIso,
         updatedAt: nowIso,
       }).onConflictDoUpdate({
         target: appData.id,
         set: {
-          data: JSON.stringify(history),
+          data: serializedHistory,
           updatedAt: nowIso,
         },
       });
@@ -273,10 +286,10 @@ router.get("/", dataLimiter, async (req, res) => {
 
     marketCache.set(cacheKey, { data: formatted, timestamp: now });
     res.json(formatted);
-  } catch (error: any) {
-    console.error("Mandi API Error:", error.message || error);
+  } catch (error: unknown) {
+    console.error("Mandi API Error:", error instanceof Error ? error.message : error);
     res.status(500).json(createErrorResponse("Failed to fetch Mandi prices", "INTERNAL_SERVER_ERROR"));
   }
-});
+}));
 
 export default router;

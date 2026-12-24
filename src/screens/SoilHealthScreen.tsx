@@ -4,6 +4,7 @@ import { TestTube2, Sparkles, Loader2, Search, AlertCircle, Trash2 } from 'lucid
 import { ScreenHeader } from '../components/ScreenHeader';
 import { useNavigate } from 'react-router-dom';
 import { useSyncState } from '../lib/store';
+import { createSecureId } from '../lib/id';
 import { fetchChatResponse } from '../lib/api';
 import { useAuth } from '../lib/AuthContext';
 import { getLocalISODate } from '../lib/date';
@@ -71,7 +72,7 @@ export function SoilHealthScreen() {
       const rec = await fetchChatResponse(prompt, i18n.language, user?.role);
 
       const newReport: SoilReport = {
-        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: createSecureId('soil'),
         date: formData.date || getLocalISODate(),
         ph,
         nitrogen,
@@ -99,7 +100,7 @@ export function SoilHealthScreen() {
       <ScreenHeader
         title={t('soil_health')}
         subtitle="NPK metrics & AI fertilizer advice"
-        onBack={() => navigate(-1)}
+        onBack={() => { navigate(-1); }}
       />
 
       <div className="p-4 space-y-5">
@@ -153,7 +154,7 @@ export function SoilHealthScreen() {
                 required
                 type="date"
                 value={formData.date || ''}
-                onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                onChange={(e) => { setFormData({ ...formData, date: e.target.value }); }}
                 className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 [&::-webkit-calendar-picker-indicator]:dark:invert"
               />
             </div>
@@ -171,7 +172,7 @@ export function SoilHealthScreen() {
                   max="14"
                   step="0.1"
                   value={formData.ph ?? ''}
-                  onChange={(e) => setFormData({ ...formData, ph: parseNumberField(e.target.value) })}
+                  onChange={(e) => { setFormData({ ...formData, ph: parseNumberField(e.target.value) }); }}
                   className="w-full min-h-[44px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3"
                   placeholder="7.0"
                 />
@@ -186,7 +187,7 @@ export function SoilHealthScreen() {
                   min="0"
                   step="0.1"
                   value={formData.organicCarbon ?? ''}
-                  onChange={(e) => setFormData({ ...formData, organicCarbon: parseNumberField(e.target.value) })}
+                  onChange={(e) => { setFormData({ ...formData, organicCarbon: parseNumberField(e.target.value) }); }}
                   className="w-full min-h-[44px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3"
                   placeholder="0.5"
                 />
@@ -205,7 +206,7 @@ export function SoilHealthScreen() {
                   min="0"
                   step="0.1"
                   value={formData.nitrogen ?? ''}
-                  onChange={(e) => setFormData({ ...formData, nitrogen: parseNumberField(e.target.value) })}
+                  onChange={(e) => { setFormData({ ...formData, nitrogen: parseNumberField(e.target.value) }); }}
                   className="w-full min-h-[44px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-2.5 text-sm"
                 />
               </div>
@@ -220,7 +221,7 @@ export function SoilHealthScreen() {
                   min="0"
                   step="0.1"
                   value={formData.phosphorus ?? ''}
-                  onChange={(e) => setFormData({ ...formData, phosphorus: parseNumberField(e.target.value) })}
+                  onChange={(e) => { setFormData({ ...formData, phosphorus: parseNumberField(e.target.value) }); }}
                   className="w-full min-h-[44px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-2.5 text-sm"
                 />
               </div>
@@ -235,7 +236,7 @@ export function SoilHealthScreen() {
                   min="0"
                   step="0.1"
                   value={formData.potassium ?? ''}
-                  onChange={(e) => setFormData({ ...formData, potassium: parseNumberField(e.target.value) })}
+                  onChange={(e) => { setFormData({ ...formData, potassium: parseNumberField(e.target.value) }); }}
                   className="w-full min-h-[44px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-2.5 text-sm"
                 />
               </div>
@@ -299,7 +300,7 @@ export function SoilHealthScreen() {
                     )}
                     <button
                       type="button"
-                      onClick={() => handleDelete(report.id)}
+                      onClick={() => { handleDelete(report.id); }}
                       aria-label="Delete soil report"
                       className="w-8 h-8 flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] rounded-full transition-colors"
                     >

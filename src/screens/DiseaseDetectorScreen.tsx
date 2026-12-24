@@ -87,7 +87,7 @@ export function DiseaseDetectorScreen() {
       <header className="flex items-center p-4 pt-safe bg-white dark:bg-[#181D18] border-b border-[#BFC9BD]/60 dark:border-[#404940] sticky top-0 z-10">
         <button
           type="button"
-          onClick={() => navigate(-1)}
+          onClick={() => { navigate(-1); }}
           aria-label="Go back"
           className="mr-3 p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-[#ECEFE7] dark:bg-[#272B26] text-[#181D18] dark:text-[#E0E4DC]"
         >
@@ -238,7 +238,7 @@ export function DiseaseDetectorScreen() {
 
       <PremiumModal
         isOpen={showPremiumOptions}
-        onClose={() => setShowPremiumOptions(false)}
+        onClose={() => { setShowPremiumOptions(false); }}
         message="Your 30-day free trial has expired. Upgrade to unlock AI Disease Scans."
       />
     </div>

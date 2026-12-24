@@ -1,8 +1,46 @@
 import { Router } from "express";
 import { dataLimiter } from "../middleware/rateLimiter";
 import { getFallbackDistricts, getFallbackTehsils, getFallbackPincodes, STATES_OF_INDIA } from "../services/fallbacks";
+import { asyncHandler, safeExternalFetch } from "../utils/security";
 
 const router = Router();
+
+interface DataGovLocationRecord {
+  districtname?: string;
+  taluk?: string;
+  pincode?: string | number;
+}
+
+interface PostalRecord {
+  state: string;
+  district: string;
+  city: string;
+  village: string;
+  pincode: string;
+}
+
+interface IndiaPostOffice {
+  State?: string;
+  District?: string;
+  Taluk?: string;
+  Name?: string;
+  Pincode?: string;
+}
+
+interface NominatimEntry {
+  address?: {
+    state?: string;
+    state_district?: string;
+    county?: string;
+    city?: string;
+    town?: string;
+    village?: string;
+    suburb?: string;
+    neighbourhood?: string;
+  };
+}
+
+const PINCODE_RESOURCE_URL = "https://api.data.gov.in/resource/61766b26-1c17-47b3-81c5-0c84166fcd97";
 
 function toTitleCase(str: string): string {
   if (!str) return "";
@@ -13,7 +51,7 @@ router.get("/states", dataLimiter, (req, res) => {
   res.json(STATES_OF_INDIA);
 });
 
-router.get("/districts", dataLimiter, async (req, res) => {
+router.get("/districts", dataLimiter, asyncHandler(async (req, res) => {
   const { state } = req.query;
   if (!state || typeof state !== "string") {
     return res.status(400).json({ error: "State parameter is required" });
@@ -23,16 +61,19 @@ router.get("/districts", dataLimiter, async (req, res) => {
     if (!apiKey) {
       return res.json(getFallbackDistricts(state));
     }
-    const uppercaseState = state.toUpperCase();
-    const url = `https://api.data.gov.in/resource/61766b26-1c17-47b3-81c5-0c84166fcd97?api-key=${apiKey}&format=json&filters[statename]=${encodeURIComponent(uppercaseState)}&limit=1000`;
-    const response = await fetch(url);
+    const url = new URL(PINCODE_RESOURCE_URL);
+    url.searchParams.set("api-key", apiKey);
+    url.searchParams.set("format", "json");
+    url.searchParams.set("filters[statename]", state.toUpperCase());
+    url.searchParams.set("limit", "1000");
+    const response = await safeExternalFetch(url.toString());
     if (!response.ok) {
       throw new Error(`data.gov.in returned status ${response.status}`);
     }
-    const data = await response.json();
-    if (data && data.records && data.records.length > 0) {
+    const data = (await response.json()) as { records?: DataGovLocationRecord[] };
+    if (Array.isArray(data.records) && data.records.length > 0) {
       const districts = new Set<string>();
-      data.records.forEach((r: any) => {
+      data.records.forEach((r) => {
         if (r.districtname && r.districtname !== "NA" && r.districtname !== "Null") {
           districts.add(toTitleCase(r.districtname));
         }
@@ -44,9 +85,9 @@ router.get("/districts", dataLimiter, async (req, res) => {
     console.error("data.gov.in districts fetch failed, using fallback:", err);
     return res.json(getFallbackDistricts(state));
   }
-});
+}));
 
-router.get("/cities-tehsils", dataLimiter, async (req, res) => {
+router.get("/cities-tehsils", dataLimiter, asyncHandler(async (req, res) => {
   const { state, district } = req.query;
   if (!state || typeof state !== "string") {
     return res.status(400).json({ error: "State parameter is required" });
@@ -56,19 +97,22 @@ router.get("/cities-tehsils", dataLimiter, async (req, res) => {
     if (!apiKey) {
       return res.json(getFallbackTehsils(state, typeof district === "string" ? district : undefined));
     }
-    const uppercaseState = state.toUpperCase();
-    let url = `https://api.data.gov.in/resource/61766b26-1c17-47b3-81c5-0c84166fcd97?api-key=${apiKey}&format=json&filters[statename]=${encodeURIComponent(uppercaseState)}&limit=1000`;
+    const url = new URL(PINCODE_RESOURCE_URL);
+    url.searchParams.set("api-key", apiKey);
+    url.searchParams.set("format", "json");
+    url.searchParams.set("filters[statename]", state.toUpperCase());
+    url.searchParams.set("limit", "1000");
     if (district && typeof district === "string") {
-      url += `&filters[districtname]=${encodeURIComponent(district.toUpperCase())}`;
+      url.searchParams.set("filters[districtname]", district.toUpperCase());
     }
-    const response = await fetch(url);
+    const response = await safeExternalFetch(url.toString());
     if (!response.ok) {
       throw new Error(`data.gov.in returned status ${response.status}`);
     }
-    const data = await response.json();
-    if (data && data.records && data.records.length > 0) {
+    const data = (await response.json()) as { records?: DataGovLocationRecord[] };
+    if (Array.isArray(data.records) && data.records.length > 0) {
       const tehsils = new Set<string>();
-      data.records.forEach((r: any) => {
+      data.records.forEach((r) => {
         const taluk = r.taluk || r.districtname;
         if (taluk && taluk !== "NA" && taluk !== "Null") {
           tehsils.add(toTitleCase(taluk));
@@ -81,9 +125,9 @@ router.get("/cities-tehsils", dataLimiter, async (req, res) => {
     console.error("data.gov.in tehsils fetch failed, using fallback:", err);
     return res.json(getFallbackTehsils(state, typeof district === "string" ? district : undefined));
   }
-});
+}));
 
-router.get("/pincodes", dataLimiter, async (req, res) => {
+router.get("/pincodes", dataLimiter, asyncHandler(async (req, res) => {
   const { state, district, city } = req.query;
   if (!state || !city || typeof state !== "string" || typeof city !== "string") {
     return res.status(400).json({ error: "State and city parameters are required" });
@@ -93,20 +137,23 @@ router.get("/pincodes", dataLimiter, async (req, res) => {
     if (!apiKey) {
       return res.json(getFallbackPincodes(state, city));
     }
-    const uppercaseState = state.toUpperCase();
-    const uppercaseCity = city.toUpperCase();
-    let url = `https://api.data.gov.in/resource/61766b26-1c17-47b3-81c5-0c84166fcd97?api-key=${apiKey}&format=json&filters[statename]=${encodeURIComponent(uppercaseState)}&filters[taluk]=${encodeURIComponent(uppercaseCity)}&limit=200`;
+    const url = new URL(PINCODE_RESOURCE_URL);
+    url.searchParams.set("api-key", apiKey);
+    url.searchParams.set("format", "json");
+    url.searchParams.set("filters[statename]", state.toUpperCase());
+    url.searchParams.set("filters[taluk]", city.toUpperCase());
+    url.searchParams.set("limit", "200");
     if (district && typeof district === "string") {
-      url += `&filters[districtname]=${encodeURIComponent(district.toUpperCase())}`;
+      url.searchParams.set("filters[districtname]", district.toUpperCase());
     }
-    const response = await fetch(url);
+    const response = await safeExternalFetch(url.toString());
     if (!response.ok) {
       throw new Error(`data.gov.in returned status ${response.status}`);
     }
-    const data = await response.json();
-    if (data && data.records && data.records.length > 0) {
+    const data = (await response.json()) as { records?: DataGovLocationRecord[] };
+    if (Array.isArray(data.records) && data.records.length > 0) {
       const pincodes = new Set<string>();
-      data.records.forEach((r: any) => {
+      data.records.forEach((r) => {
         if (r.pincode) {
           pincodes.add(r.pincode.toString());
         }
@@ -118,22 +165,24 @@ router.get("/pincodes", dataLimiter, async (req, res) => {
     console.error("data.gov.in pincodes fetch failed, using fallback:", err);
     return res.json(getFallbackPincodes(state, city));
   }
-});
+}));
 
-const pincodeCache = new Map<string, { records: any[]; timestamp: number }>();
+const pincodeCache = new Map<string, { records: PostalRecord[]; timestamp: number }>();
 const PINCODE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 4000) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await safeExternalFetch(url, { ...options, signal: controller.signal });
   } finally {
     clearTimeout(timer);
   }
 }
 
-router.get("/lookup-pincode", dataLimiter, async (req, res) => {
+router.get("/lookup-pincode", dataLimiter, asyncHandler(async (req, res) => {
   const raw = typeof req.query.pincode === "string" ? req.query.pincode.replace(/\D/g, "") : "";
   if (raw.length !== 6) {
     return res.status(400).json({ error: "A valid 6-digit Pincode is required" });
@@ -144,42 +193,51 @@ router.get("/lookup-pincode", dataLimiter, async (req, res) => {
     return res.json(cached.records);
   }
 
-  let records: any[] = [];
+  let records: PostalRecord[] = [];
 
   // 1. India Post (full village/post-office list; short timeout because foreign cloud IPs like Render often time out)
   try {
-    const response = await fetchWithTimeout(`https://api.postalpincode.in/pincode/${raw}`, {}, 3500);
+    const postUrl = `https://api.postalpincode.in/pincode/${encodeURIComponent(raw)}`;
+    const response = await fetchWithTimeout(postUrl, {}, 3500);
     if (response.ok) {
-      const data = await response.json();
-      if (Array.isArray(data) && data[0]?.PostOffice?.length > 0) {
-        records = data[0].PostOffice.map((po: any) => ({
-          state: po.State,
-          district: po.District,
-          city: po.Taluk && po.Taluk !== "NA" ? po.Taluk : po.District,
-          village: po.Name,
-          pincode: po.Pincode,
-        }));
+      const data = (await response.json()) as Array<{ PostOffice?: IndiaPostOffice[] }>;
+      if (Array.isArray(data) && Array.isArray(data[0]?.PostOffice) && data[0].PostOffice.length > 0) {
+        records = data[0].PostOffice.map((po) => {
+          const district = po.District || "";
+          return {
+            state: po.State || "",
+            district,
+            city: po.Taluk && po.Taluk !== "NA" ? po.Taluk : district,
+            village: po.Name || "",
+            pincode: po.Pincode || raw,
+          };
+        });
       }
     }
-  } catch (err: any) {
-    console.warn(`[pincode] postalpincode.in unavailable for ${raw} (${err?.name || "ERR"}), using fallback.`);
+  } catch (err: unknown) {
+    const errName = err instanceof Error ? err.name : "ERR";
+    console.warn(`[pincode] postalpincode.in unavailable for ${raw} (${errName}), using fallback.`);
   }
 
   // 2. OpenStreetMap Nominatim (works reliably from cloud hosts like Render; returns state, district, tehsil)
   if (records.length === 0) {
     try {
-      const nomUrl = `https://nominatim.openstreetmap.org/search?postalcode=${raw}&country=India&format=json&addressdetails=1`;
+      const nomUrl = new URL("https://nominatim.openstreetmap.org/search");
+      nomUrl.searchParams.set("postalcode", raw);
+      nomUrl.searchParams.set("country", "India");
+      nomUrl.searchParams.set("format", "json");
+      nomUrl.searchParams.set("addressdetails", "1");
       const response = await fetchWithTimeout(
-        nomUrl,
+        nomUrl.toString(),
         { headers: { "User-Agent": "KisanSaathi/1.0 (pincode lookup)" } },
         4500
       );
       if (response.ok) {
-        const data = await response.json();
+        const data = (await response.json()) as NominatimEntry[];
         if (Array.isArray(data) && data.length > 0) {
           records = data
-            .map((entry: any) => {
-              const addr = entry?.address || {};
+            .map((entry): PostalRecord | null => {
+              const addr = entry.address || {};
               const state = addr.state || "";
               const district = addr.state_district || addr.county || addr.city || addr.town || "";
               const city = addr.city || addr.town || addr.county || district;
@@ -193,11 +251,12 @@ router.get("/lookup-pincode", dataLimiter, async (req, res) => {
                 pincode: raw,
               };
             })
-            .filter(Boolean);
+            .filter((item): item is PostalRecord => item !== null);
         }
       }
-    } catch (err: any) {
-      console.warn(`[pincode] Nominatim unavailable for ${raw} (${err?.name || "ERR"}), trying OpenWeather.`);
+    } catch (err: unknown) {
+      const errName = err instanceof Error ? err.name : "ERR";
+      console.warn(`[pincode] Nominatim unavailable for ${raw} (${errName}), trying OpenWeather.`);
     }
   }
 
@@ -205,21 +264,21 @@ router.get("/lookup-pincode", dataLimiter, async (req, res) => {
   if (records.length === 0 && process.env.OPENWEATHER_API_KEY) {
     try {
       const apiKey = process.env.OPENWEATHER_API_KEY;
-      const zipRes = await fetchWithTimeout(
-        `https://api.openweathermap.org/geo/1.0/zip?zip=${raw},IN&appid=${apiKey}`,
-        {},
-        4500
-      );
+      const zipUrl = new URL("https://api.openweathermap.org/geo/1.0/zip");
+      zipUrl.searchParams.set("zip", `${raw},IN`);
+      zipUrl.searchParams.set("appid", apiKey);
+      const zipRes = await fetchWithTimeout(zipUrl.toString(), {}, 4500);
       if (zipRes.ok) {
         const zipData = (await zipRes.json()) as { name?: string; lat?: number; lon?: number };
         let state = "";
-        let name = zipData?.name || "";
-        if (typeof zipData?.lat === "number" && typeof zipData?.lon === "number") {
-          const revRes = await fetchWithTimeout(
-            `https://api.openweathermap.org/geo/1.0/reverse?lat=${zipData.lat}&lon=${zipData.lon}&limit=1&appid=${apiKey}`,
-            {},
-            4500
-          );
+        let name = zipData.name || "";
+        if (typeof zipData.lat === "number" && typeof zipData.lon === "number") {
+          const revUrl = new URL("https://api.openweathermap.org/geo/1.0/reverse");
+          revUrl.searchParams.set("lat", String(zipData.lat));
+          revUrl.searchParams.set("lon", String(zipData.lon));
+          revUrl.searchParams.set("limit", "1");
+          revUrl.searchParams.set("appid", apiKey);
+          const revRes = await fetchWithTimeout(revUrl.toString(), {}, 4500);
           if (revRes.ok) {
             const revData = (await revRes.json()) as Array<{ state?: string; name?: string }>;
             if (Array.isArray(revData) && revData[0]) {
@@ -240,8 +299,9 @@ router.get("/lookup-pincode", dataLimiter, async (req, res) => {
           ];
         }
       }
-    } catch (err: any) {
-      console.warn(`[pincode] OpenWeather zip lookup failed for ${raw} (${err?.name || "ERR"}).`);
+    } catch (err: unknown) {
+      const errName = err instanceof Error ? err.name : "ERR";
+      console.warn(`[pincode] OpenWeather zip lookup failed for ${raw} (${errName}).`);
     }
   }
 
@@ -251,6 +311,6 @@ router.get("/lookup-pincode", dataLimiter, async (req, res) => {
   }
 
   return res.json([]);
-});
+}));
 
 export default router;

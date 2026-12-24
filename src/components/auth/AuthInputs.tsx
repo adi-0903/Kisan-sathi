@@ -120,30 +120,38 @@ export function PinBoxInput({
       return;
     }
 
+    const focusInput = (targetIdx: number) => {
+      const el = inputRefs.current.at(targetIdx);
+      el?.focus();
+    };
+
     // Handle pasting full PIN/OTP into a box
     if (cleaned.length > 1) {
       const pasted = cleaned.slice(0, length);
       onChange(pasted);
-      const focusIdx = Math.min(pasted.length, length - 1);
-      inputRefs.current[focusIdx]?.focus();
+      focusInput(Math.min(pasted.length, length - 1));
       return;
     }
 
-    const chars = Array.from({ length }, (_, i) => digits[i] || '');
-    chars[idx] = cleaned[0];
+    const chars = Array.from({ length }, (_, i) => digits.at(i) || '');
+    chars.splice(idx, 1, cleaned[0]);
     onChange(chars.join(''));
     if (idx < length - 1) {
-      inputRefs.current[idx + 1]?.focus();
+      focusInput(idx + 1);
     }
   };
 
   const handleKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !digits[idx] && idx > 0) {
-      inputRefs.current[idx - 1]?.focus();
+    const focusInput = (targetIdx: number) => {
+      const el = inputRefs.current.at(targetIdx);
+      el?.focus();
+    };
+    if (e.key === 'Backspace' && !digits.at(idx) && idx > 0) {
+      focusInput(idx - 1);
     } else if (e.key === 'ArrowLeft' && idx > 0) {
-      inputRefs.current[idx - 1]?.focus();
+      focusInput(idx - 1);
     } else if (e.key === 'ArrowRight' && idx < length - 1) {
-      inputRefs.current[idx + 1]?.focus();
+      focusInput(idx + 1);
     }
   };
 
@@ -153,7 +161,7 @@ export function PinBoxInput({
     if (!pasted) return;
     onChange(pasted);
     const focusIdx = Math.min(pasted.length, length - 1);
-    inputRefs.current[focusIdx]?.focus();
+    inputRefs.current.at(focusIdx)?.focus();
   };
 
   const isCompact = length > 4;
@@ -161,12 +169,12 @@ export function PinBoxInput({
   return (
     <div role="group" aria-label={length === 4 ? '4-digit PIN' : '6-digit verification code'} className="flex items-center justify-center gap-2 sm:gap-2.5">
       {Array.from({ length }, (_, idx) => {
-        const digit = digits[idx] || '';
+        const digit = digits.at(idx) || '';
         return (
           <input
             key={idx}
             ref={(el) => {
-              inputRefs.current[idx] = el;
+              inputRefs.current.splice(idx, 1, el);
             }}
             type={masked ? 'password' : 'text'}
             inputMode="numeric"
@@ -174,8 +182,8 @@ export function PinBoxInput({
             autoFocus={autoFocus && idx === 0}
             maxLength={length}
             value={digit}
-            onChange={(e) => handleDigitChange(idx, e.target.value)}
-            onKeyDown={(e) => handleKeyDown(idx, e)}
+            onChange={(e) => { handleDigitChange(idx, e.target.value); }}
+            onKeyDown={(e) => { handleKeyDown(idx, e); }}
             onPaste={handlePaste}
             aria-label={`Digit ${idx + 1}`}
             className={`${
@@ -191,7 +199,7 @@ export function PinBoxInput({
       {maskable && (
         <button
           type="button"
-          onClick={() => setMasked((m) => !m)}
+          onClick={() => { setMasked((m) => !m); }}
           className="ml-1 p-2.5 rounded-xl text-gray-500 hover:text-emerald-800 hover:bg-emerald-50 transition-colors"
           aria-label={masked ? 'Show PIN' : 'Hide PIN'}
           title={masked ? 'Show PIN' : 'Hide PIN'}

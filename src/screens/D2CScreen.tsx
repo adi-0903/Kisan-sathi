@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../lib/AuthContext';
 import { dbClient } from '../lib/dbClient';
 import { useSyncState } from '../lib/store';
+import type { ProductRecord, OrderRecord, OrderItem, FinanceEntry } from '../lib/models';
 
 export function D2CScreen() {
   const { t } = useTranslation();
@@ -14,13 +15,13 @@ export function D2CScreen() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'listings' | 'orders'>('listings');
   
-  const [products, setProducts] = useState<any[]>([]);
-  const [orders, setOrders] = useState<any[]>([]);
-  const [finances, setFinances] = useSyncState<any[]>('ks_finances', []);
+  const [products, setProducts] = useState<ProductRecord[]>([]);
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [finances, setFinances] = useSyncState<FinanceEntry[]>('ks_finances', []);
 
   const [showAddModal, setShowAddModal] = useState(false);
-  const [editingProduct, setEditingProduct] = useState<any>(null);
-  const [newProduct, setNewProduct] = useState<any>({
+  const [editingProduct, setEditingProduct] = useState<ProductRecord | null>(null);
+  const [newProduct, setNewProduct] = useState<Partial<ProductRecord>>({
     name: '',
     category: 'Vegetables',
     price: 0,
@@ -33,9 +34,9 @@ export function D2CScreen() {
   useEffect(() => {
     if (user) {
       const unsub = dbClient.subscribe('products', [{ field: 'supplierId', op: '==', value: user.uid }], (items) => {
-        setProducts((Array.isArray(items) ? items : []).filter((p: any) => !p.isAgriInput));
+        setProducts((Array.isArray(items) ? items : []).filter((p: ProductRecord) => !p.isAgriInput));
       });
-      return () => unsub();
+      return () => { unsub(); };
     }
   }, [user]);
 
@@ -43,9 +44,9 @@ export function D2CScreen() {
   useEffect(() => {
     if (user) {
       const unsub = dbClient.subscribe('orders', [{ field: 'supplierId', op: '==', value: user.uid }], (items) => {
-        setOrders((Array.isArray(items) ? items : []).filter((o: any) => !o.isAgriInput));
+        setOrders((Array.isArray(items) ? items : []).filter((o: OrderRecord) => !o.isAgriInput));
       });
-      return () => unsub();
+      return () => { unsub(); };
     }
   }, [user]);
 
@@ -92,7 +93,7 @@ export function D2CScreen() {
     }
   };
 
-  const handleEditClick = (p: any) => {
+  const handleEditClick = (p: ProductRecord) => {
     setEditingProduct(p);
     setNewProduct({
       name: p.name,
@@ -116,7 +117,7 @@ export function D2CScreen() {
     }
   };
 
-  const handleToggleStock = async (p: any) => {
+  const handleToggleStock = async (p: ProductRecord) => {
     try {
       await dbClient.update('products', p.id, {
         status: p.status === 'Listed' ? 'Out of Stock' : 'Listed'
@@ -138,21 +139,21 @@ export function D2CScreen() {
     }
   };
 
-  const handleMarkPaymentDone = async (order: any) => {
+  const handleMarkPaymentDone = async (order: OrderRecord) => {
     try {
       await dbClient.update('orders', order.id, { 
         paymentStatus: 'Done',
         updatedAt: new Date().toISOString()
       });
       
-      const newEntry = {
+      const newEntry: FinanceEntry = {
         id: Date.now(),
         type: 'income',
-        amount: order.totalAmount,
-        category: `D2C Sale: #${order.id?.slice(0, 8)}`,
+        amount: order.totalAmount ?? 0,
+        category: `D2C Sale: #${order.id.slice(0, 8)}`,
         date: new Date().toISOString().split('T')[0]
       };
-      setFinances([newEntry, ...finances].sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+      setFinances([newEntry, ...finances].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
       alert("Payment marked as done and recorded in Finance.");
     } catch (e) {
       console.error(e);
@@ -166,7 +167,7 @@ export function D2CScreen() {
         <ScreenHeader
           title={t('d2c_title')}
           subtitle="Sell directly to consumers"
-          onBack={() => navigate(-1)}
+          onBack={() => { navigate(-1); }}
           sticky={false}
           className="border-b-0 bg-transparent dark:bg-transparent backdrop-blur-none"
           rightSlot={
@@ -182,7 +183,7 @@ export function D2CScreen() {
               type="button"
               role="tab"
               aria-selected={activeTab === 'listings'}
-              onClick={() => setActiveTab('listings')}
+              onClick={() => { setActiveTab('listings'); }}
               className={`min-h-[40px] rounded-xl text-xs font-bold transition-all ${
                 activeTab === 'listings'
                   ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#005223] dark:text-[#8ED799] shadow-xs'
@@ -195,7 +196,7 @@ export function D2CScreen() {
               type="button"
               role="tab"
               aria-selected={activeTab === 'orders'}
-              onClick={() => setActiveTab('orders')}
+              onClick={() => { setActiveTab('orders'); }}
               className={`min-h-[40px] rounded-xl text-xs font-bold transition-all ${
                 activeTab === 'orders'
                   ? 'bg-[#FFFFFF] dark:bg-[#1C211C] text-[#005223] dark:text-[#8ED799] shadow-xs'
@@ -256,13 +257,13 @@ export function D2CScreen() {
                         ₹{p.price}<span className="text-sm text-gray-500 font-normal">/{p.unit}</span>
                       </div>
                       <div className="flex gap-2 flex-wrap justify-end">
-                        <button onClick={() => handleToggleStock(p)} className={`px-3 py-1 text-xs font-bold rounded-lg ${p.status === 'Listed' ? 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 hover:bg-orange-200 dark:hover:bg-orange-900/50' : 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-900/50'}`}>
+                        <button onClick={() => { void handleToggleStock(p); }} className={`px-3 py-1 text-xs font-bold rounded-lg ${p.status === 'Listed' ? 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 hover:bg-orange-200 dark:hover:bg-orange-900/50' : 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-900/50'}`}>
                           {p.status === 'Listed' ? 'No stock' : 'Restock'}
                         </button>
-                        <button onClick={() => handleEditClick(p)} className="px-3 py-1 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-xs font-bold rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600">
+                        <button onClick={() => { handleEditClick(p); }} className="px-3 py-1 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-xs font-bold rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600">
                           Edit
                         </button>
-                        <button onClick={() => handleDeleteProduct(p.id)} className="px-3 py-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-xs font-bold rounded-lg hover:bg-red-200 dark:hover:bg-red-900/50">
+                        <button onClick={() => { void handleDeleteProduct(p.id); }} className="px-3 py-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-xs font-bold rounded-lg hover:bg-red-200 dark:hover:bg-red-900/50">
                           Delete
                         </button>
                       </div>
@@ -300,7 +301,7 @@ export function D2CScreen() {
                     </div>
                   </div>
                   <div className="space-y-2 mb-3 bg-gray-50 dark:bg-gray-700/50 p-3 rounded-xl border border-gray-100 dark:border-gray-600">
-                    {(o.items || []).map((item: any, i: number) => (
+                    {(o.items || []).map((item: OrderItem, i: number) => (
                       <div key={`${item.productId || item.productName || 'item'}_${i}`} className="flex justify-between gap-2 text-sm">
                         <span className="text-gray-800 dark:text-gray-200 truncate"><span className="font-bold">{item.quantity}x</span> {item.productName}</span>
                         <span className="font-medium text-gray-600 dark:text-gray-300 shrink-0">₹{item.totalAmount}</span>
@@ -315,22 +316,22 @@ export function D2CScreen() {
                   {/* Status Actions */}
                   <div className="flex gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
                     {o.status === 'Pending' && (
-                      <button type="button" onClick={() => updateOrderStatus(o.id, 'Accepted')} className="flex-1 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold py-2.5 rounded-lg text-sm transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/50">
+                      <button type="button" onClick={() => { void updateOrderStatus(o.id, 'Accepted'); }} className="flex-1 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold py-2.5 rounded-lg text-sm transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/50">
                         Accept Order
                       </button>
                     )}
                     {o.status === 'Accepted' && (
-                      <button type="button" onClick={() => updateOrderStatus(o.id, 'Dispatched')} className="flex-1 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-bold py-2.5 rounded-lg text-sm transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/50">
+                      <button type="button" onClick={() => { void updateOrderStatus(o.id, 'Dispatched'); }} className="flex-1 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-bold py-2.5 rounded-lg text-sm transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/50">
                         Mark Dispatched
                       </button>
                     )}
                     {o.status === 'Dispatched' && (
-                      <button type="button" onClick={() => updateOrderStatus(o.id, 'Delivered')} className="flex-1 bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 font-bold py-2.5 rounded-lg text-sm transition-colors hover:bg-purple-100 dark:hover:bg-purple-900/50">
+                      <button type="button" onClick={() => { void updateOrderStatus(o.id, 'Delivered'); }} className="flex-1 bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 font-bold py-2.5 rounded-lg text-sm transition-colors hover:bg-purple-100 dark:hover:bg-purple-900/50">
                         Mark Delivered
                       </button>
                     )}
                     {o.status === 'Delivered' && (!o.paymentStatus || o.paymentStatus !== 'Done') && (
-                      <button type="button" onClick={() => handleMarkPaymentDone(o)} className="flex-1 bg-green-50 dark:bg-green-950/50 text-green-700 dark:text-green-300 font-bold py-2.5 rounded-lg text-sm transition-colors hover:bg-green-100 dark:hover:bg-green-900/50">
+                      <button type="button" onClick={() => { void handleMarkPaymentDone(o); }} className="flex-1 bg-green-50 dark:bg-green-950/50 text-green-700 dark:text-green-300 font-bold py-2.5 rounded-lg text-sm transition-colors hover:bg-green-100 dark:hover:bg-green-900/50">
                         Mark Payment Done
                       </button>
                     )}
@@ -349,12 +350,12 @@ export function D2CScreen() {
 
       <AnimatePresence>
         {showAddModal && (
-          <div onClick={() => setShowAddModal(false)} className="fixed inset-0 z-50 flex items-end justify-center sm:items-center bg-black/60 backdrop-blur-sm p-4">
+          <div onClick={() => { setShowAddModal(false); }} className="fixed inset-0 z-50 flex items-end justify-center sm:items-center bg-black/60 backdrop-blur-sm p-4">
             <motion.div
               role="dialog"
               aria-modal="true"
               aria-labelledby="d2c-modal-title"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); }}
               initial={{ opacity: 0, y: 100 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 100 }}
@@ -362,18 +363,18 @@ export function D2CScreen() {
             >
               <div className="flex justify-between items-center p-4 border-b border-gray-100 dark:border-gray-700">
                 <h3 id="d2c-modal-title" className="font-bold text-lg text-gray-900 dark:text-white">{editingProduct ? 'Edit Listing' : 'New Listing'}</h3>
-                <button type="button" aria-label="Close modal" onClick={() => setShowAddModal(false)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full text-gray-500 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white">
+                <button type="button" aria-label="Close modal" onClick={() => { setShowAddModal(false); }} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full text-gray-500 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white">
                   <X size={20} />
                 </button>
               </div>
               
-              <form onSubmit={(e) => { e.preventDefault(); handleSaveProduct(); }} className="p-5 space-y-4 max-h-[60vh] overflow-y-auto">
+              <form onSubmit={(e) => { e.preventDefault(); void handleSaveProduct(); }} className="p-5 space-y-4 max-h-[60vh] overflow-y-auto">
                 <div>
                   <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 mb-1">Product Name</label>
                   <input 
                     type="text" 
                     value={newProduct.name}
-                    onChange={(e) => setNewProduct({...newProduct, name: e.target.value})}
+                    onChange={(e) => { setNewProduct({...newProduct, name: e.target.value}); }}
                     placeholder="e.g. Organic Tomatoes"
                     className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
                   />
@@ -384,7 +385,7 @@ export function D2CScreen() {
                     <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 mb-1">Category</label>
                     <select 
                       value={newProduct.category}
-                      onChange={(e) => setNewProduct({...newProduct, category: e.target.value})}
+                      onChange={(e) => { setNewProduct({...newProduct, category: e.target.value}); }}
                       className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
                     >
                       <option>Vegetables</option>
@@ -397,7 +398,7 @@ export function D2CScreen() {
                     <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 mb-1">Unit</label>
                     <select 
                       value={newProduct.unit}
-                      onChange={(e) => setNewProduct({...newProduct, unit: e.target.value})}
+                      onChange={(e) => { setNewProduct({...newProduct, unit: e.target.value}); }}
                       className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
                     >
                       <option>kg</option>
@@ -414,7 +415,7 @@ export function D2CScreen() {
                     <input 
                       type="number" 
                       value={newProduct.price || ''}
-                      onChange={(e) => setNewProduct({...newProduct, price: Number(e.target.value)})}
+                      onChange={(e) => { setNewProduct({...newProduct, price: Number(e.target.value)}); }}
                       placeholder="e.g. 40"
                       className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
                     />
@@ -424,7 +425,7 @@ export function D2CScreen() {
                     <input 
                       type="number" 
                       value={newProduct.quantity || ''}
-                      onChange={(e) => setNewProduct({...newProduct, quantity: Number(e.target.value)})}
+                      onChange={(e) => { setNewProduct({...newProduct, quantity: Number(e.target.value)}); }}
                       placeholder="e.g. 50"
                       className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
                     />

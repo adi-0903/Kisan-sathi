@@ -58,7 +58,7 @@ export function useNotifications() {
                requireInteraction: true,
                icon: '/icon-192.png',
                badge: '/icon-192.png'
-             }).catch(err => console.log("SW notification error", err));
+             }).catch(err => { console.log("SW notification error", err); });
            });
         } else {
            new Notification("KisanSaathi Reminder", {
@@ -78,7 +78,7 @@ export function useNotifications() {
       triggerLocalReminder();
     }, 60000); 
 
-    return () => clearInterval(interval);
+    return () => { clearInterval(interval); };
   }, [permission, tasks]);
 
   return { permission, requestPermission };

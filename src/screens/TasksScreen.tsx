@@ -4,6 +4,7 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSyncState } from '../lib/store';
+import { createSecureId } from '../lib/id';
 import { getLocalISODate, parseLocalISODate } from '../lib/date';
 
 export type Task = {
@@ -27,17 +28,17 @@ export function TasksScreen() {
     e.preventDefault();
     const title = newTaskTitle.trim();
     if (!title || !newTaskDate.trim()) return;
-    setTasks([...(tasks || []), { id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, title, date: newTaskDate, completed: false }]);
+    setTasks([...tasks, { id: createSecureId('tsk'), title, date: newTaskDate, completed: false }]);
     setNewTaskTitle('');
     setNewTaskDate('');
   };
 
   const toggleTask = (id: string) => {
-    setTasks((tasks || []).map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+    setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
   };
 
   const deleteTask = (id: string) => {
-    setTasks((tasks || []).filter(t => t.id !== id));
+    setTasks(tasks.filter(t => t.id !== id));
   };
 
   const today = new Date();
@@ -94,7 +95,7 @@ export function TasksScreen() {
       <ScreenHeader
         title={t("schedule_tasks")}
         subtitle={`${doneCount}/${totalCount} completed`}
-        onBack={() => navigate(-1)}
+        onBack={() => { navigate(-1); }}
       />
 
       <div className="p-4 space-y-5 flex-1 pb-24">
@@ -129,7 +130,7 @@ export function TasksScreen() {
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-[11px] font-bold text-[#404940] dark:text-[#BFC9BD] uppercase tracking-wider">{t("calendar_view")}</h2>
             {selectedDate && (
-              <button type="button" onClick={() => setSelectedDate(null)} className="text-xs text-[#005223] dark:text-[#8ED799] font-bold">
+              <button type="button" onClick={() => { setSelectedDate(null); }} className="text-xs text-[#005223] dark:text-[#8ED799] font-bold">
                 {t("clear_date")}
               </button>
             )}
@@ -146,7 +147,7 @@ export function TasksScreen() {
                 <button
                   type="button"
                   key={idx}
-                  onClick={() => setSelectedDate(isSelected ? null : dateStr)}
+                  onClick={() => { setSelectedDate(isSelected ? null : dateStr); }}
                   className={`flex-shrink-0 w-13 flex flex-col items-center justify-center py-2.5 rounded-xl border transition-all ${
                     isSelected
                       ? 'bg-[#005223] dark:bg-[#8ED799] border-[#005223] dark:border-[#8ED799] text-white dark:text-[#003916] shadow-xs'
@@ -179,7 +180,7 @@ export function TasksScreen() {
             type="text"
             aria-label={t("add_new_task")}
             value={newTaskTitle}
-            onChange={(e) => setNewTaskTitle(e.target.value)}
+            onChange={(e) => { setNewTaskTitle(e.target.value); }}
             placeholder={t("task_placeholder")}
             className="w-full min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3.5 text-sm text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223]"
           />
@@ -188,7 +189,7 @@ export function TasksScreen() {
               type="date"
               aria-label="Task date"
               value={newTaskDate}
-              onChange={(e) => setNewTaskDate(e.target.value)}
+              onChange={(e) => { setNewTaskDate(e.target.value); }}
               className="flex-1 min-h-[44px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-3 text-sm text-[#181D18] dark:text-[#E0E4DC] focus:outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] [&::-webkit-calendar-picker-indicator]:dark:invert"
             />
             <button
@@ -213,7 +214,7 @@ export function TasksScreen() {
                 {overdueTasks.map((task) => (
                   <div key={task.id} className="bg-[#FFFFFF] dark:bg-[#1C211C] p-3.5 rounded-xl border border-[#C4841D]/30 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <button type="button" aria-label={`Mark ${task.title} complete`} onClick={() => toggleTask(task.id)} className="text-[#C4841D] hover:text-[#005223] transition-colors shrink-0">
+                      <button type="button" aria-label={`Mark ${task.title} complete`} onClick={() => { toggleTask(task.id); }} className="text-[#C4841D] hover:text-[#005223] transition-colors shrink-0">
                         <Circle size={22} />
                       </button>
                       <div className="flex-1 min-w-0">
@@ -224,7 +225,7 @@ export function TasksScreen() {
                         </div>
                       </div>
                     </div>
-                    <button type="button" aria-label={`Delete ${task.title}`} onClick={() => deleteTask(task.id)} className="w-9 h-9 rounded-full flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] hover:bg-red-50 dark:hover:bg-red-950/30 shrink-0">
+                    <button type="button" aria-label={`Delete ${task.title}`} onClick={() => { deleteTask(task.id); }} className="w-9 h-9 rounded-full flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] hover:bg-red-50 dark:hover:bg-red-950/30 shrink-0">
                       <Trash2 size={16} />
                     </button>
                   </div>
@@ -244,7 +245,7 @@ export function TasksScreen() {
                   return (
                     <div key={task.id} className="bg-[#FFFFFF] dark:bg-[#1C211C] p-3.5 rounded-xl border border-[#BFC9BD]/70 dark:border-[#404940] flex items-center justify-between gap-2">
                       <div className="flex items-center gap-3 flex-1 min-w-0">
-                        <button type="button" aria-label={`Mark ${task.title} complete`} onClick={() => toggleTask(task.id)} className="text-[#BFC9BD] dark:text-[#404940] hover:text-[#005223] dark:hover:text-[#8ED799] transition-colors shrink-0">
+                        <button type="button" aria-label={`Mark ${task.title} complete`} onClick={() => { toggleTask(task.id); }} className="text-[#BFC9BD] dark:text-[#404940] hover:text-[#005223] dark:hover:text-[#8ED799] transition-colors shrink-0">
                           <Circle size={22} />
                         </button>
                         <div className="flex-1 min-w-0">
@@ -257,7 +258,7 @@ export function TasksScreen() {
                           </div>
                         </div>
                       </div>
-                      <button type="button" aria-label={`Delete ${task.title}`} onClick={() => deleteTask(task.id)} className="w-9 h-9 rounded-full flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] hover:bg-red-50 dark:hover:bg-red-950/30 shrink-0">
+                      <button type="button" aria-label={`Delete ${task.title}`} onClick={() => { deleteTask(task.id); }} className="w-9 h-9 rounded-full flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] hover:bg-red-50 dark:hover:bg-red-950/30 shrink-0">
                         <Trash2 size={16} />
                       </button>
                     </div>
@@ -274,12 +275,12 @@ export function TasksScreen() {
                 {completedTasks.map((task) => (
                   <div key={task.id} className="bg-[#F1F5ED] dark:bg-[#181D18] p-3.5 rounded-xl border border-[#BFC9BD]/50 dark:border-[#404940] flex items-center justify-between gap-2">
                     <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <button type="button" aria-label={`Mark ${task.title} incomplete`} onClick={() => toggleTask(task.id)} className="text-[#005223] dark:text-[#8ED799] shrink-0">
+                      <button type="button" aria-label={`Mark ${task.title} incomplete`} onClick={() => { toggleTask(task.id); }} className="text-[#005223] dark:text-[#8ED799] shrink-0">
                         <CheckCircle2 size={22} />
                       </button>
                       <p className="text-sm font-medium text-[#404940] dark:text-[#BFC9BD] truncate line-through flex-1">{task.title}</p>
                     </div>
-                    <button type="button" aria-label={`Delete ${task.title}`} onClick={() => deleteTask(task.id)} className="w-9 h-9 rounded-full flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] shrink-0">
+                    <button type="button" aria-label={`Delete ${task.title}`} onClick={() => { deleteTask(task.id); }} className="w-9 h-9 rounded-full flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] shrink-0">
                       <Trash2 size={16} />
                     </button>
                   </div>

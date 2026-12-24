@@ -16,6 +16,8 @@ import { Tilt3DCard } from '../components/Motion3D';
 import { isValidImageSrc } from '../lib/imageUtils';
 import { useTheme } from '../lib/ThemeContext';
 
+import type { ProductRecord, OrderRecord, OrderItem, SubscriptionRecord } from '../lib/models';
+
 export function ConsumerHomeScreen() {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -41,13 +43,13 @@ export function ConsumerHomeScreen() {
     }
     setSearchParams(searchParams, { replace: true });
   };
-  const [products, setProducts] = useState<any[]>([]);
-  const [orders, setOrders] = useState<any[]>([]);
-  const [cart, setCart] = useState<{product: any, quantity: number}[]>([]);
+  const [products, setProducts] = useState<ProductRecord[]>([]);
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [cart, setCart] = useState<{product: ProductRecord, quantity: number}[]>([]);
   const [showCheckout, setShowCheckout] = useState(false);
   const [address, setAddress] = useState(user?.village || '');
   const [phone, setPhone] = useState(user?.phone || '');
-  const [mySubs, setMySubs] = useState<any[]>([]);
+  const [mySubs, setMySubs] = useState<SubscriptionRecord[]>([]);
   
   // Society Cart
   const [isGroupBuy, setIsGroupBuy] = useState(false);
@@ -91,7 +93,7 @@ export function ConsumerHomeScreen() {
       ], (items) => {
         setProducts(items.filter(i => !i.isAgriInput));
       });
-      return () => unsub();
+      return () => { unsub(); };
     }
   }, [activeTab]);
 
@@ -101,7 +103,7 @@ export function ConsumerHomeScreen() {
       const unsub = dbClient.subscribe('orders', [{ field: 'buyerId', op: '==', value: user.uid }], (items) => {
         setOrders(Array.isArray(items) ? items : []);
       });
-      return () => unsub();
+      return () => { unsub(); };
     }
   }, [user]);
 
@@ -111,20 +113,21 @@ export function ConsumerHomeScreen() {
       const unsub = dbClient.subscribe('subscriptions', [{ field: 'consumerId', op: '==', value: user.uid }], (items) => {
         setMySubs(items);
       });
-      return () => unsub();
+      return () => { unsub(); };
     }
   }, [user]);
 
-  const addToCart = (product: any) => {
+  const addToCart = (product: ProductRecord) => {
     const existing = cart.find(item => item.product.id === product.id);
     if (existing) {
-      if (product.quantity !== undefined && existing.quantity >= product.quantity) {
+      const avail = Number(product.quantity);
+      if (product.quantity !== undefined && existing.quantity >= avail) {
         showNotification(`Only ${product.quantity} ${product.unit} available`, true);
         return;
       }
       setCart(cart.map(item => item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item));
     } else {
-      if (product.quantity !== undefined && product.quantity <= 0) {
+      if (product.quantity !== undefined && Number(product.quantity) <= 0) {
         showNotification(`Out of stock`, true);
         return;
       }
@@ -176,11 +179,11 @@ export function ConsumerHomeScreen() {
       monthlyLimitKg = Infinity; // No limit during 30 days free trial
     }
 
-    const calcKg = (list: any[]) => list.reduce((s, o) => s + (o.items || []).reduce((isum: number, item: any) =>
-      isum + toKg(Number(item.quantity) || 0, item.unit), 0), 0);
+    const calcKg = (list: OrderRecord[]) => list.reduce((s, o) => s + (o.items || []).reduce((isum: number, item: OrderItem) =>
+      isum + toKg(Number(item.quantity) || 0, item.unit || ''), 0), 0);
 
-    const cartKg = cart.reduce((isum: number, item: any) =>
-      isum + toKg(Number(item.quantity) || 0, item.product.unit), 0);
+    const cartKg = cart.reduce((isum: number, item) =>
+      isum + toKg(Number(item.quantity) || 0, item.product.unit || ''), 0);
 
     const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
     const yearStart = new Date(new Date().getFullYear(), 0, 1).getTime();
@@ -284,7 +287,7 @@ export function ConsumerHomeScreen() {
   const locationLabel = [user?.village, user?.city || user?.district].filter(Boolean).join(', ') || 'Set Location';
   const cartItemCount = cart.reduce((s, i) => s + i.quantity, 0);
 
-  const generateOrderBill = async (order: any) => {
+  const generateOrderBill = async (order: OrderRecord) => {
     const doc = new jsPDF();
     const logoUrl = await getLogoPngBase64();
 
@@ -327,7 +330,11 @@ export function ConsumerHomeScreen() {
     doc.text('ORDER DETAILS:', 120, 60);
     doc.setFont('helvetica', 'normal');
     doc.text(`Order ID: #${order.id?.slice(0, 8).toUpperCase()}`, 120, 66);
-    doc.text(`Date: ${new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`, 120, 72);
+    const createdRaw =
+      typeof order.createdAt === 'object' && order.createdAt.toDate
+        ? order.createdAt.toDate()
+        : new Date(typeof order.createdAt === 'string' ? order.createdAt : Date.now());
+    doc.text(`Date: ${createdRaw.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`, 120, 72);
     
     doc.setFont('helvetica', 'bold');
     doc.text('Status:', 120, 78);
@@ -336,7 +343,7 @@ export function ConsumerHomeScreen() {
     doc.text(isPaid ? 'PAID' : 'PENDING', 135, 78);
     
     // 3. Table using autotable
-    const tableData = order.items.map((item: any) => [
+    const tableData = (order.items || []).map((item: OrderItem) => [
       item.productName,
       `${item.quantity} ${item.unit || ''}`,
       `Rs. ${item.price}`,
@@ -562,7 +569,7 @@ export function ConsumerHomeScreen() {
                 <input
                   type="search"
                   value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
+                  onChange={e => { setSearchQuery(e.target.value); }}
                   placeholder="Search tomatoes, A2 milk, grains..."
                   className="w-full min-h-[48px] bg-[#FFFFFF] dark:bg-[#191D18] border border-[#BFC9BD] dark:border-[#404940] text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/70 dark:placeholder:text-[#BFC9BD]/70 rounded-xl pl-10 pr-4 text-sm font-medium outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] dark:focus:border-[#8ED799]"
                 />
@@ -587,7 +594,7 @@ export function ConsumerHomeScreen() {
                       type="button"
                       key={cat}
                       aria-pressed={selected}
-                      onClick={() => setSelectedCategory(cat)}
+                      onClick={() => { setSelectedCategory(cat); }}
                       className={`whitespace-nowrap min-h-[38px] px-4 rounded-full text-xs font-semibold border transition-all shrink-0 ${
                         selected
                           ? 'bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] border-[#005223] dark:border-[#8ED799] font-bold shadow-xs'
@@ -721,7 +728,7 @@ export function ConsumerHomeScreen() {
                                 <button
                                   type="button"
                                   aria-label={`Add one more ${p.name}`}
-                                  onClick={() => addToCart(p)}
+                                  onClick={() => { addToCart(p); }}
                                   className="w-7 h-8 flex items-center justify-center active:bg-black/15"
                                 >
                                   <Plus size={13} strokeWidth={2.5} />
@@ -730,7 +737,7 @@ export function ConsumerHomeScreen() {
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => addToCart(p)}
+                                onClick={() => { addToCart(p); }}
                                 aria-label={`Add ${p.name} to cart`}
                                 className="w-9 h-9 rounded-lg bg-[#E4F0E2] dark:bg-[#236B38]/60 text-[#005223] dark:text-[#9FE9A9] inline-flex items-center justify-center hover:bg-[#005223] hover:text-white dark:hover:bg-[#8ED799] dark:hover:text-[#003916] active:scale-90 transition-all"
                               >
@@ -796,7 +803,7 @@ export function ConsumerHomeScreen() {
                   </div>
 
                   <div className="space-y-2">
-                    {o.items.map((item: any, i: number) => (
+                    {(o.items || []).map((item: OrderItem, i: number) => (
                       <div key={i} className="flex justify-between text-xs">
                         <span className="text-[#181D18] dark:text-[#E0E4DC] font-medium flex items-center gap-1.5">
                           <span className="bg-[#F1F5ED] dark:bg-[#272B26] text-[#181D18] dark:text-[#E0E4DC] px-1.5 py-0.5 rounded font-bold font-tabular text-[10px]">{item.quantity}x</span>
@@ -879,7 +886,7 @@ export function ConsumerHomeScreen() {
             type="button"
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            onClick={() => setShowCheckout(true)}
+            onClick={() => { setShowCheckout(true); }}
             className="w-full min-h-[56px] bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] rounded-2xl px-3.5 py-2 shadow-[0_14px_30px_-8px_rgba(0,82,35,0.55)] flex items-center justify-between gap-2.5 border border-[#FEB64D]/35"
           >
             <div className="flex items-center gap-2.5 min-w-0">
@@ -906,21 +913,21 @@ export function ConsumerHomeScreen() {
       {/* Checkout Modal */}
       {showCheckout && (
         <div
-          onClick={() => setShowCheckout(false)}
+          onClick={() => { setShowCheckout(false); }}
           className="fixed inset-0 z-[60] bg-black/60 flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-xs"
         >
           <motion.div
             role="dialog"
             aria-modal="true"
             aria-label="Checkout Basket"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); }}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             className="bg-[#FFFFFF] dark:bg-[#1C211C] w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 safe-area-bottom overflow-y-auto max-h-[90vh] shadow-2xl relative border-t-4 border-[#005223] dark:border-[#8ED799]"
           >
             <div className="flex justify-between items-center mb-5">
               <h2 className="font-display text-xl text-[#181D18] dark:text-[#E0E4DC]">Checkout Basket</h2>
-              <button type="button" onClick={() => setShowCheckout(false)} className="text-[#404940] dark:text-[#BFC9BD] font-bold text-xs bg-[#F1F5ED] dark:bg-[#272B26] px-3 py-1.5 rounded-full">Dismiss</button>
+              <button type="button" onClick={() => { setShowCheckout(false); }} className="text-[#404940] dark:text-[#BFC9BD] font-bold text-xs bg-[#F1F5ED] dark:bg-[#272B26] px-3 py-1.5 rounded-full">Dismiss</button>
             </div>
 
             <div className="space-y-2.5 mb-5">
@@ -934,9 +941,9 @@ export function ConsumerHomeScreen() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 bg-[#FFFFFF] dark:bg-[#1C211C] p-1 rounded-xl border border-[#BFC9BD]/70 dark:border-[#404940] shrink-0">
-                    <button type="button" onClick={() => removeFromCart(item.product.id)} className="w-7 h-7 text-[#404940] dark:text-[#BFC9BD] font-bold text-sm hover:text-[#BA1A1A]">-</button>
+                    <button type="button" onClick={() => { removeFromCart(item.product.id); }} className="w-7 h-7 text-[#404940] dark:text-[#BFC9BD] font-bold text-sm hover:text-[#BA1A1A]">-</button>
                     <span className="font-bold font-tabular text-xs text-[#181D18] dark:text-[#E0E4DC] min-w-[16px] text-center">{item.quantity}</span>
-                    <button type="button" onClick={() => addToCart(item.product)} className="w-7 h-7 text-[#005223] dark:text-[#8ED799] font-bold text-sm">+</button>
+                    <button type="button" onClick={() => { addToCart(item.product); }} className="w-7 h-7 text-[#005223] dark:text-[#8ED799] font-bold text-sm">+</button>
                   </div>
                 </div>
               ))}
@@ -950,7 +957,7 @@ export function ConsumerHomeScreen() {
                   <input
                     type="text"
                     value={address}
-                    onChange={e => setAddress(e.target.value)}
+                    onChange={e => { setAddress(e.target.value); }}
                     className="w-full min-h-[46px] bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl pl-10 pr-4 text-sm font-medium outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] text-[#181D18] dark:text-[#E0E4DC]"
                     placeholder="Full delivery address"
                   />
@@ -961,7 +968,7 @@ export function ConsumerHomeScreen() {
                 <input
                   type="tel"
                   value={phone}
-                  onChange={e => setPhone(e.target.value)}
+                  onChange={e => { setPhone(e.target.value); }}
                   className="w-full min-h-[46px] font-tabular bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl px-4 text-sm font-medium outline-none focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] text-[#181D18] dark:text-[#E0E4DC]"
                   placeholder="Mobile number"
                 />
@@ -974,7 +981,7 @@ export function ConsumerHomeScreen() {
                     <p className="text-xs text-[#404940] dark:text-[#BFC9BD] mt-0.5">Pool delivery &amp; get 15% off cart total</p>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input type="checkbox" className="sr-only peer" checked={isGroupBuy} onChange={e => setIsGroupBuy(e.target.checked)} />
+                    <input type="checkbox" className="sr-only peer" checked={isGroupBuy} onChange={e => { setIsGroupBuy(e.target.checked); }} />
                     <div className="w-11 h-6 bg-[#BFC9BD] dark:bg-[#404940] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#005223]"></div>
                   </label>
                 </div>
@@ -986,7 +993,7 @@ export function ConsumerHomeScreen() {
                       <input
                         type="text"
                         value={societyCode}
-                        onChange={e => setSocietyCode(e.target.value)}
+                        onChange={e => { setSocietyCode(e.target.value); }}
                         className="w-full min-h-[44px] bg-[#FFFFFF] dark:bg-[#101410] border border-[#005223]/30 dark:border-[#8ED799]/35 rounded-xl px-4 text-sm font-medium outline-none text-[#181D18] dark:text-[#E0E4DC]"
                         placeholder="e.g. GREENWOODS-A"
                       />

@@ -34,6 +34,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { useSyncState } from '../lib/store';
+import type { CropRecord, WeatherPayload, SprayRecPayload, WeatherHourlySlot, WeatherForecastDay } from '../lib/models';
 import { useAuth } from '../lib/AuthContext';
 import { Task } from './TasksScreen';
 import { fetchSprayRecommendation, fetchWeather } from '../lib/api';
@@ -98,10 +99,10 @@ export function HomeScreen() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [tasks, setTasks] = useSyncState<Task[]>('ks_tasks', []);
-  const [crops] = useSyncState<any[]>('ks_crops', []);
+  const [crops] = useSyncState<CropRecord[]>('ks_crops', []);
 
-  const [weatherData, setWeatherData] = useState<any>(null);
-  const [sprayRec, setSprayRec] = useState<any>(null);
+  const [weatherData, setWeatherData] = useState<WeatherPayload | null>(null);
+  const [sprayRec, setSprayRec] = useState<SprayRecPayload | null>(null);
   const [weatherError, setWeatherError] = useState<string | null>(null);
   const [forecastOpen, setForecastOpen] = useState(false);
 
@@ -134,7 +135,7 @@ export function HomeScreen() {
       const timer = setTimeout(() => {
         setShowAlertPopUp(true);
       }, 1500);
-      return () => clearTimeout(timer);
+      return () => { clearTimeout(timer); };
     }
   }, [hasCrops]);
 
@@ -196,8 +197,8 @@ export function HomeScreen() {
 
   const firstName = capitalizeName(user?.name);
   const sprayIsGood = sprayRec ? !!sprayRec.isGood : weatherData?.sprayWindow;
-  const miniHourly: any[] = Array.isArray(weatherData?.hourly) ? weatherData.hourly.slice(0, 4) : [];
-  const forecastDays: any[] = Array.isArray(weatherData?.forecast) ? weatherData.forecast.slice(1, 5) : [];
+  const miniHourly: WeatherHourlySlot[] = Array.isArray(weatherData?.hourly) ? weatherData.hourly.slice(0, 4) : [];
+  const forecastDays: WeatherForecastDay[] = Array.isArray(weatherData?.forecast) ? weatherData.forecast.slice(1, 5) : [];
 
   return (
     <div className="min-h-screen bg-[#F7FAF3] dark:bg-[#101410] pb-6">
@@ -227,7 +228,7 @@ export function HomeScreen() {
             ) : (
               <button
                 type="button"
-                onClick={() => setShowPremium(true)}
+                onClick={() => { setShowPremium(true); }}
                 className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[11px] font-bold"
               >
                 <AlertTriangle size={11} />
@@ -246,7 +247,7 @@ export function HomeScreen() {
           initial={{ opacity: 0, scale: 0.85 }}
           animate={{ opacity: 1, scale: 1 }}
           whileTap={{ scale: 0.94 }}
-          onClick={() => navigate('/profile')}
+          onClick={() => { navigate('/profile'); }}
           className="w-11 h-11 rounded-full bg-white text-[#005223] border border-[#BFC9BD] dark:bg-[#232823] dark:text-[#8ED799] dark:border-[#8ED799]/35 font-display text-lg uppercase flex items-center justify-center shrink-0 shadow-[0_8px_20px_-8px_rgba(0,82,35,0.2)] dark:shadow-none"
         >
           {firstName.charAt(0)}
@@ -289,7 +290,7 @@ export function HomeScreen() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigate('/install-app')}
+                  onClick={() => { navigate('/install-app'); }}
                   className="shrink-0 bg-[#8ED799] text-[#003916] text-[11px] font-bold px-3 py-1.5 rounded-full inline-flex items-center gap-1 active:scale-95 transition-transform"
                 >
                   <Download size={12} />
@@ -312,7 +313,7 @@ export function HomeScreen() {
               <div className="flex items-start justify-between gap-3">
                 <button
                   type="button"
-                  onClick={() => navigate('/weather')}
+                  onClick={() => { navigate('/weather'); }}
                   className="flex items-center gap-3.5 text-left min-w-0 flex-1"
                 >
                   <div className="w-12 h-12 rounded-xl bg-white/14 border border-white/15 dark:bg-[#16341E]/75 dark:border-[#8ED799]/25 flex items-center justify-center text-[#FEB64D] shrink-0">
@@ -353,7 +354,7 @@ export function HomeScreen() {
                   type="button"
                   aria-expanded={forecastOpen}
                   aria-label="Toggle 5-day forecast"
-                  onClick={() => setForecastOpen((o) => !o)}
+                  onClick={() => { setForecastOpen((o) => !o); }}
                   className="w-10 h-10 rounded-full bg-white/15 dark:bg-[#232823]/85 dark:border dark:border-[#404940] text-white dark:text-[#E0E4DC] flex items-center justify-center shrink-0 active:scale-95 transition-transform"
                 >
                   <ChevronRight
@@ -457,7 +458,7 @@ export function HomeScreen() {
                       ))}
                       <button
                         type="button"
-                        onClick={() => navigate('/weather')}
+                        onClick={() => { navigate('/weather'); }}
                         className="w-full pt-1.5 text-xs font-semibold text-[#FEB64D] dark:text-[#8ED799] flex items-center justify-center gap-1 hover:underline"
                       >
                         Open full forecast <ChevronRight size={13} />
@@ -512,7 +513,7 @@ export function HomeScreen() {
                 <StaggerTile key={tile.path}>
                   <Tilt3DCard
                     maxTilt={7}
-                    onClick={() => navigate(tile.path)}
+                    onClick={() => { navigate(tile.path); }}
                     className={`h-full min-h-[112px] rounded-xl p-3.5 flex flex-col justify-between gap-3.5 border ${
                       tile.featured
                         ? 'bg-[#DCEEDC] border-[#005223]/20 dark:bg-[#16341E]/75 dark:border-[#8ED799]/35 shadow-[0_8px_22px_-10px_rgba(0,82,35,0.2)] dark:shadow-none'
@@ -559,7 +560,7 @@ export function HomeScreen() {
                 <button
                   key={srv.path}
                   type="button"
-                  onClick={() => navigate(srv.path)}
+                  onClick={() => { navigate(srv.path); }}
                   className="shrink-0 min-w-[82px] min-h-[76px] px-2.5 py-2.5 rounded-xl bg-white dark:bg-[#191D18] border border-[#BFC9BD]/80 dark:border-[#404940] flex flex-col items-center justify-center gap-1.5 transition-transform active:scale-95"
                 >
                   <Icon size={20} strokeWidth={1.8} className={srv.tint} aria-hidden="true" />
@@ -580,7 +581,7 @@ export function HomeScreen() {
             </h2>
             <button
               type="button"
-              onClick={() => navigate('/tasks')}
+              onClick={() => { navigate('/tasks'); }}
               className="text-xs font-semibold text-[#005223] dark:text-[#8ED799] hover:underline py-1"
             >
               View All
@@ -597,14 +598,14 @@ export function HomeScreen() {
                   <button
                     type="button"
                     aria-label={`Mark "${task.title}" complete`}
-                    onClick={() => toggleTaskDone(task.id)}
+                    onClick={() => { toggleTaskDone(task.id); }}
                     className="w-5 h-5 rounded-md border border-[#7F8B7E] dark:border-[#5D665C] bg-transparent dark:bg-[#141814] hover:border-[#005223] dark:hover:border-[#8ED799] flex items-center justify-center shrink-0 transition-colors"
                   >
                     {task.completed && <Check size={13} className="text-[#005223] dark:text-[#8ED799]" />}
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate('/tasks')}
+                    onClick={() => { navigate('/tasks'); }}
                     className="min-w-0 flex-1 text-left"
                   >
                     <span className="text-[14px] font-medium text-[#181D18] dark:text-[#E0E4DC] block truncate">
@@ -620,7 +621,7 @@ export function HomeScreen() {
                 <button
                   type="button"
                   aria-label="Open task details"
-                  onClick={() => navigate('/tasks')}
+                  onClick={() => { navigate('/tasks'); }}
                   className="text-[#404940] dark:text-[#BFC9BD] p-1 shrink-0"
                 >
                   <ChevronRight size={17} />
@@ -631,7 +632,7 @@ export function HomeScreen() {
             {/* Dashed Quick-Add Reference Card */}
             <button
               type="button"
-              onClick={() => navigate('/tasks')}
+              onClick={() => { navigate('/tasks'); }}
               className="w-full min-h-[54px] rounded-xl px-4 py-3 bg-[#F1F5ED]/75 dark:bg-[#141814]/70 border border-dashed border-[#7F8B7E] dark:border-[#4B554A] flex items-center justify-center gap-2 text-[14px] font-medium text-[#181D18] dark:text-[#E0E4DC] hover:border-[#005223] dark:hover:border-[#8ED799] transition-colors active:scale-[0.99]"
             >
               <Plus size={18} className="text-[#005223] dark:text-[#8ED799]" />
@@ -682,7 +683,7 @@ export function HomeScreen() {
         )}
       </AnimatePresence>
 
-      <PremiumModal isOpen={showPremium} onClose={() => setShowPremium(false)} />
+      <PremiumModal isOpen={showPremium} onClose={() => { setShowPremium(false); }} />
     </div>
   );
 }

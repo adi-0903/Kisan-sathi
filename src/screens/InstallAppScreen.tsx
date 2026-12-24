@@ -7,16 +7,28 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { AmbientParticles, Tilt3DCard } from '../components/Motion3D';
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+interface ExtendedWindow extends Window {
+  deferredPrompt?: BeforeInstallPromptEvent | null;
+  opera?: string;
+  MSStream?: unknown;
+}
+
 export function InstallAppScreen() {
   const navigate = useNavigate();
-  const [canInstall, setCanInstall] = useState(!!(window as any).deferredPrompt);
+  const extWindow = window as ExtendedWindow;
+  const [canInstall, setCanInstall] = useState(Boolean(extWindow.deferredPrompt));
   const [platform, setPlatform] = useState<'android' | 'ios' | 'desktop'>('android');
   const [activeStep, setActiveStep] = useState(0);
 
   useEffect(() => {
     // Detect Platform
-    const userAgent = navigator.userAgent || navigator.vendor || (window as any).opera;
-    if (/iPad|iPhone|iPod/.test(userAgent) && !(window as any).MSStream) {
+    const userAgent = navigator.userAgent || navigator.vendor || extWindow.opera || '';
+    if (/iPad|iPhone|iPod/.test(userAgent) && !extWindow.MSStream) {
       setPlatform('ios');
     } else if (/Macintosh|Windows|Linux|X11/.test(userAgent) && !/Mobi|Android/i.test(userAgent)) {
       setPlatform('desktop');
@@ -35,18 +47,18 @@ export function InstallAppScreen() {
   }, []);
 
   const triggerNativeInstall = async () => {
-    const promptEvent = (window as any).deferredPrompt;
+    const promptEvent = (window as ExtendedWindow).deferredPrompt;
     if (!promptEvent) return;
 
     // Show the install prompt
-    promptEvent.prompt();
+    await promptEvent.prompt();
     
     // Wait for the user to respond to the prompt
     const { outcome } = await promptEvent.userChoice;
     console.log(`User response to install prompt: ${outcome}`);
     
     // We've used the prompt, and can't use it again
-    (window as any).deferredPrompt = null;
+    (window as ExtendedWindow).deferredPrompt = null;
     setCanInstall(false);
   };
 
@@ -103,7 +115,7 @@ export function InstallAppScreen() {
       <ScreenHeader
         title="Install Kisan Saathi"
         subtitle="Save as a fast offline app"
-        onBack={() => navigate('/profile')}
+        onBack={() => { navigate('/profile'); }}
         rightSlot={
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#236B38]/10 dark:bg-[#8ED799]/15 text-[#005223] dark:text-[#8ED799] text-[10px] font-bold uppercase tracking-wider">
             <Smartphone size={12} /> PWA
@@ -157,7 +169,7 @@ export function InstallAppScreen() {
               </p>
               <button
                 type="button"
-                onClick={triggerNativeInstall}
+                onClick={() => { void triggerNativeInstall(); }}
                 className="w-full min-h-[48px] bg-[#005223] hover:bg-[#003916] dark:bg-[#8ED799] dark:hover:bg-[#77C884] text-white dark:text-[#003916] text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all"
               >
                 <Download size={18} />
@@ -264,7 +276,7 @@ export function InstallAppScreen() {
               <button
                 key={idx}
                 type="button"
-                onClick={() => setActiveStep(idx)}
+                onClick={() => { setActiveStep(idx); }}
                 className={`w-full flex gap-3.5 items-start p-3.5 rounded-xl text-left transition-all border ${
                   idx === activeStep
                     ? 'bg-[#F1F5ED] dark:bg-[#272B26] border-[#005223]/30 dark:border-[#8ED799]/40'

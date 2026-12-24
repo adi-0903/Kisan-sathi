@@ -11,7 +11,8 @@ async function fixOrders() {
     if (order.supplierId === 'agri-business-supplier' || !order.supplierId) {
       console.log(`Fixing order ${order.id}...`);
       if (order.items && Array.isArray(order.items) && order.items.length > 0) {
-        const firstProductId = (order.items[0] as any).productId;
+        const firstItem = order.items[0] as { productId?: string } | undefined;
+        const firstProductId = firstItem?.productId;
         const product = products.find(p => p.id === firstProductId);
         if (product && product.supplierId) {
           await db.update(ordersTable)

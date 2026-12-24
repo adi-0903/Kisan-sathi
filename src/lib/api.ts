@@ -42,7 +42,7 @@ export const fetchWeather = async (queryOpts?: {
   return res.json();
 };
 
-export const fetchSprayRecommendation = async (forecastData: any) => {
+export const fetchSprayRecommendation = async (forecastData: unknown) => {
   const res = await fetch("/api/weather/spray-recommendation", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

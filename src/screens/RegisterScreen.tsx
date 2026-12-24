@@ -100,8 +100,8 @@ export function RegisterScreen() {
 
   useEffect(() => {
     if (resendTimer <= 0) return;
-    const id = setTimeout(() => setResendTimer((c) => c - 1), 1000);
-    return () => clearTimeout(id);
+    const id = setTimeout(() => { setResendTimer((c) => c - 1); }, 1000);
+    return () => { clearTimeout(id); };
   }, [resendTimer]);
 
   const showError = (msg: string) => {
@@ -156,7 +156,7 @@ export function RegisterScreen() {
         setDistrictsList(data);
         setLoadingDistricts(false);
       })
-      .catch(() => setLoadingDistricts(false));
+      .catch(() => { setLoadingDistricts(false); });
   };
 
   const handleDistrictChange = (selectedDistrict: string) => {
@@ -174,7 +174,7 @@ export function RegisterScreen() {
         setCitiesList(data);
         setLoadingCities(false);
       })
-      .catch(() => setLoadingCities(false));
+      .catch(() => { setLoadingCities(false); });
   };
 
   const handleCityChange = (selectedCity: string) => {
@@ -190,7 +190,7 @@ export function RegisterScreen() {
         setPincodesList(data);
         setLoadingPincodes(false);
       })
-      .catch(() => setLoadingPincodes(false));
+      .catch(() => { setLoadingPincodes(false); });
   };
 
   const pincodeAbortRef = React.useRef<AbortController | null>(null);
@@ -236,7 +236,9 @@ export function RegisterScreen() {
           setState(first.state);
           setDistrict(first.district);
           setCity(first.city);
-          const villages = Array.from(new Set<string>(records.map((r: any) => r.village))).filter(Boolean) as string[];
+          const villages = Array.from(
+            new Set<string>(records.map((r: { village?: string }) => String(r.village || '')))
+          ).filter(Boolean);
           setVillageSuggestions(villages);
           if (villages.length > 0) {
             setVillage(villages[0]);
@@ -456,8 +458,8 @@ export function RegisterScreen() {
         district,
         landSize,
       });
-    } catch (err: any) {
-      showError(err.message || 'Could not send verification code. Please try again.');
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Could not send verification code. Please try again.');
     } finally {
       setLoading(false);
       setResendingChannel(null);
@@ -498,8 +500,8 @@ export function RegisterScreen() {
 
       setEmailVerified(true);
       setEmailSendError('');
-    } catch (err: any) {
-      showError(err.message || 'Invalid email verification code.');
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Invalid email verification code.');
     } finally {
       setVerifyingChannel(null);
     }
@@ -556,8 +558,8 @@ export function RegisterScreen() {
       clearFirebaseRecaptcha();
       setPhoneVerified(true);
       setSmsSendError('');
-    } catch (err: any) {
-      showError(err.message || 'Invalid SMS verification code.');
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Invalid SMS verification code.');
     } finally {
       setVerifyingChannel(null);
     }
@@ -620,8 +622,8 @@ export function RegisterScreen() {
         landSize,
       });
       navigate('/');
-    } catch (e: any) {
-      showError(e.message || 'Failed to create account.');
+    } catch (e: unknown) {
+      showError(e instanceof Error ? e.message : 'Failed to create account.');
     } finally {
       setLoading(false);
     }
@@ -732,7 +734,7 @@ export function RegisterScreen() {
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
-                      onClick={() => setRole('supplier')}
+                      onClick={() => { setRole('supplier'); }}
                       className={`relative rounded-[20px] overflow-visible px-2 pt-2 pb-3 text-center transition-all border flex flex-col items-center ${
                         role === 'supplier'
                           ? 'bg-gradient-to-b from-[#DDEFE0] via-[#3A955B] to-[#055A29] border-[#055A29]/80 text-white shadow-lg shadow-emerald-900/25'
@@ -764,7 +766,7 @@ export function RegisterScreen() {
 
                     <button
                       type="button"
-                      onClick={() => setRole('consumer')}
+                      onClick={() => { setRole('consumer'); }}
                       className={`relative rounded-[20px] overflow-visible px-2 pt-2 pb-3 text-center transition-all border flex flex-col items-center ${
                         role === 'consumer'
                           ? 'bg-gradient-to-b from-[#DDEFE0] via-[#3A955B] to-[#055A29] border-[#055A29]/80 text-white shadow-lg shadow-emerald-900/25'
@@ -805,7 +807,7 @@ export function RegisterScreen() {
                       inputMode="numeric"
                       maxLength={6}
                       value={pincode}
-                      onChange={(e) => handlePincodeInputChange(e.target.value)}
+                      onChange={(e) => { handlePincodeInputChange(e.target.value); }}
                       placeholder="141401"
                       className={`w-full bg-white border border-emerald-900/15 rounded-2xl px-4 py-2.5 pr-10 text-[15px] font-semibold text-gray-900 placeholder:text-gray-400 placeholder:font-normal placeholder:tracking-normal focus:outline-none focus:ring-2 focus:ring-emerald-600/35 focus:border-emerald-600 shadow-xs ${
                         pincode ? 'tracking-[0.14em] font-bold' : ''
@@ -841,7 +843,7 @@ export function RegisterScreen() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => setShowManualLocation((v) => !v)}
+                        onClick={() => { setShowManualLocation((v) => !v); }}
                         className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0A623C] ml-2 shrink-0"
                       >
                         <span>{showManualLocation ? t('done', 'Done') : t('edit', 'Edit')}</span>
@@ -872,7 +874,7 @@ export function RegisterScreen() {
                         </label>
                         <select
                           value={state}
-                          onChange={(e) => handleStateChange(e.target.value)}
+                          onChange={(e) => { handleStateChange(e.target.value); }}
                           className="w-full mt-0.5 bg-white border border-emerald-900/15 rounded-xl px-2.5 py-1.5 text-xs font-semibold"
                           required
                         >
@@ -892,7 +894,7 @@ export function RegisterScreen() {
                           </label>
                           <select
                             value={district}
-                            onChange={(e) => handleDistrictChange(e.target.value)}
+                            onChange={(e) => { handleDistrictChange(e.target.value); }}
                             className="w-full mt-0.5 bg-white border border-emerald-900/15 rounded-xl px-2 py-1.5 text-xs font-semibold disabled:opacity-50"
                             disabled={!state}
                             required
@@ -911,7 +913,7 @@ export function RegisterScreen() {
                           </label>
                           <select
                             value={city}
-                            onChange={(e) => handleCityChange(e.target.value)}
+                            onChange={(e) => { handleCityChange(e.target.value); }}
                             className="w-full mt-0.5 bg-white border border-emerald-900/15 rounded-xl px-2 py-1.5 text-xs font-semibold disabled:opacity-50"
                             disabled={!district}
                             required
@@ -933,7 +935,7 @@ export function RegisterScreen() {
                           </label>
                           <select
                             value={pincode}
-                            onChange={(e) => setPincode(e.target.value)}
+                            onChange={(e) => { setPincode(e.target.value); }}
                             className="w-full mt-0.5 bg-white border border-emerald-900/15 rounded-xl px-2.5 py-1.5 text-xs font-semibold"
                           >
                             <option value="">Select Pincode</option>
@@ -964,7 +966,7 @@ export function RegisterScreen() {
                           <button
                             key={`${v}_${idx}`}
                             type="button"
-                            onClick={() => setVillage(v)}
+                            onClick={() => { setVillage(v); }}
                             className={`whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-bold border inline-flex items-center gap-1 transition-all shrink-0 ${
                               selected
                                 ? 'bg-[#0C6B43] border-[#0C6B43] text-white shadow-sm'
@@ -981,7 +983,7 @@ export function RegisterScreen() {
                     <input
                       type="text"
                       value={village}
-                      onChange={(e) => setVillage(e.target.value)}
+                      onChange={(e) => { setVillage(e.target.value); }}
                       placeholder="Enter village / town name"
                       className="w-full bg-white border border-emerald-900/15 rounded-2xl px-4 py-2.5 text-[15px] font-semibold text-gray-900 placeholder:text-gray-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-emerald-600/35 focus:border-emerald-600 shadow-xs"
                       required
@@ -1031,7 +1033,7 @@ export function RegisterScreen() {
                     <input
                       type="text"
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => { setName(e.target.value); }}
                       placeholder={t('full_name', 'Full Name')}
                       required
                       autoFocus
@@ -1057,7 +1059,7 @@ export function RegisterScreen() {
                       type="email"
                       autoComplete="email"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => { setEmail(e.target.value); }}
                       placeholder="you@example.com"
                       required
                       className="w-full bg-transparent py-2.5 text-sm font-semibold text-gray-900 placeholder:text-gray-400 focus:outline-none"
@@ -1147,7 +1149,7 @@ export function RegisterScreen() {
                         inputMode="numeric"
                         maxLength={6}
                         value={phoneOtp}
-                        onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        onChange={(e) => { setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6)); }}
                         placeholder="6-digit SMS OTP"
                         className="flex-1 min-w-0 bg-white border border-emerald-900/15 rounded-xl px-3 py-2 text-center text-sm font-black tracking-[0.22em] focus:outline-none focus:ring-2 focus:ring-emerald-600/35"
                       />
@@ -1196,7 +1198,7 @@ export function RegisterScreen() {
                         inputMode="numeric"
                         maxLength={6}
                         value={emailOtp}
-                        onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        onChange={(e) => { setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6)); }}
                         placeholder="6-digit email OTP"
                         className="flex-1 min-w-0 bg-white border border-emerald-900/15 rounded-xl px-3 py-2 text-center text-sm font-black tracking-[0.22em] focus:outline-none focus:ring-2 focus:ring-emerald-600/35"
                       />
@@ -1308,7 +1310,7 @@ export function RegisterScreen() {
                           <button
                             key={val}
                             type="button"
-                            onClick={() => setLandSize(val)}
+                            onClick={() => { setLandSize(val); }}
                             className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
                               active
                                 ? 'bg-amber-400 border-amber-500 text-[#05291A] shadow-xs'
@@ -1323,7 +1325,7 @@ export function RegisterScreen() {
                         type="number"
                         min={0}
                         value={landSize}
-                        onChange={(e) => setLandSize(e.target.value)}
+                        onChange={(e) => { setLandSize(e.target.value); }}
                         placeholder="Other"
                         className="w-full min-w-0 bg-white border border-emerald-900/15 rounded-full px-3 py-1.5 text-xs font-bold text-center text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-600/35"
                       />
@@ -1338,7 +1340,7 @@ export function RegisterScreen() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setStep('ROLE')}
+                    onClick={() => { setStep('ROLE'); }}
                     className="text-[11px] font-bold text-[#0A623C] ml-2 shrink-0"
                   >
                     {t('edit', 'Edit')}
@@ -1363,7 +1365,7 @@ export function RegisterScreen() {
           {t('have_account', 'Already have an account?')}{' '}
           <button
             type="button"
-            onClick={() => navigate('/login')}
+            onClick={() => { navigate('/login'); }}
             className="font-extrabold text-[#0A623C] hover:underline"
           >
             {t('sign_in', 'Sign in')}

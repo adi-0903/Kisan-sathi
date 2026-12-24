@@ -100,7 +100,7 @@ export function SchemesScreen() {
         <ScreenHeader
           title={t('schemes_title')}
           subtitle="PM-KISAN, loans & subsidies"
-          onBack={() => navigate(-1)}
+          onBack={() => { navigate(-1); }}
           sticky={false}
           className="border-b-0 bg-transparent dark:bg-transparent backdrop-blur-none"
         />
@@ -114,7 +114,7 @@ export function SchemesScreen() {
               className="block w-full min-h-[46px] pl-10 pr-4 bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD] dark:border-[#404940] rounded-xl text-sm text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/70 dark:placeholder:text-[#BFC9BD]/70 focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] focus:outline-none"
               placeholder={t("search_schemes")}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); }}
             />
           </div>
 
@@ -124,7 +124,7 @@ export function SchemesScreen() {
                 type="button"
                 aria-pressed={activeCategory === category}
                 key={category}
-                onClick={() => setActiveCategory(category)}
+                onClick={() => { setActiveCategory(category); }}
                 className={`min-h-[36px] px-4 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
                   activeCategory === category
                     ? 'bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916]'

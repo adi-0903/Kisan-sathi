@@ -53,6 +53,8 @@ const PLANS: PlanOption[] = [
   },
 ];
 
+import type { CropRecord, CattleRecord } from '../lib/models';
+
 export function SubscriptionsScreen() {
   const [activeTab, setActiveTab] = useState<'plans' | 'active' | 'sponsorships'>('plans');
   const [mySubs, setMySubs] = useState<SubscriptionItem[]>([]);
@@ -62,8 +64,8 @@ export function SubscriptionsScreen() {
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { user } = useAuth();
 
-  const [allCrops] = useGlobalSyncState<any[]>('_ks_crops', []);
-  const [allCattle] = useGlobalSyncState<any[]>('_ks_cattle', []);
+  const [allCrops] = useGlobalSyncState<CropRecord[]>('_ks_crops', []);
+  const [allCattle] = useGlobalSyncState<CattleRecord[]>('_ks_cattle', []);
 
   const availableCrops = allCrops.filter((c) => c.isSponsored);
   const availableCattle = allCattle.filter((c) => c.isSponsored);
@@ -71,7 +73,7 @@ export function SubscriptionsScreen() {
   const showNotice = (text: string, isError = false) => {
     setNotice({ text, isError });
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = setTimeout(() => setNotice(null), 3500);
+    noticeTimerRef.current = setTimeout(() => { setNotice(null); }, 3500);
   };
 
   useEffect(() => {
@@ -89,7 +91,7 @@ export function SubscriptionsScreen() {
       setMySubs(Array.isArray(items) ? items : []);
       setLoadingSubs(false);
     });
-    return () => unsub();
+    return () => { unsub(); };
   }, [user]);
 
   const handleSubscribe = async (plan: PlanOption) => {
@@ -120,7 +122,7 @@ export function SubscriptionsScreen() {
     }
   };
 
-  const handleSponsor = async (asset: any, type: 'Crop' | 'Cow') => {
+  const handleSponsor = async (asset: CropRecord | CattleRecord, type: 'Crop' | 'Cow') => {
     if (!user || submittingId) return;
     if (mySubs.some((s) => s.assetId === asset.id && s.status === 'Active')) {
       showNotice(`You have already adopted this ${type.toLowerCase()}.`, true);
@@ -170,7 +172,7 @@ export function SubscriptionsScreen() {
               type="button"
               role="tab"
               aria-selected={activeTab === 'plans'}
-              onClick={() => setActiveTab('plans')}
+              onClick={() => { setActiveTab('plans'); }}
               className={`flex-1 py-2.5 text-xs font-black rounded-xl transition-all ${
                 activeTab === 'plans' ? 'bg-white text-emerald-900 shadow-md' : 'text-emerald-100 hover:text-white'
               }`}
@@ -181,7 +183,7 @@ export function SubscriptionsScreen() {
               type="button"
               role="tab"
               aria-selected={activeTab === 'sponsorships'}
-              onClick={() => setActiveTab('sponsorships')}
+              onClick={() => { setActiveTab('sponsorships'); }}
               className={`flex-1 py-2.5 text-xs font-black rounded-xl transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'sponsorships'
                   ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-white shadow-md'
@@ -194,7 +196,7 @@ export function SubscriptionsScreen() {
               type="button"
               role="tab"
               aria-selected={activeTab === 'active'}
-              onClick={() => setActiveTab('active')}
+              onClick={() => { setActiveTab('active'); }}
               className={`flex-1 py-2.5 text-xs font-black rounded-xl transition-all ${
                 activeTab === 'active' ? 'bg-white text-emerald-900 shadow-md' : 'text-emerald-100 hover:text-white'
               }`}
@@ -305,7 +307,7 @@ export function SubscriptionsScreen() {
                     <button
                       type="button"
                       disabled={submittingId === String(cow.id)}
-                      onClick={() => handleSponsor(cow, 'Cow')}
+                      onClick={() => { void handleSponsor(cow, 'Cow'); }}
                       className="w-full bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold text-[10px] py-2 rounded-lg transition-all active:scale-95 disabled:opacity-50"
                     >
                       Adopt Cow
@@ -377,7 +379,7 @@ export function SubscriptionsScreen() {
             </p>
             <button
               type="button"
-              onClick={() => setActiveTab('plans')}
+              onClick={() => { setActiveTab('plans'); }}
               className="inline-flex items-center gap-2 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-5 py-2.5 rounded-2xl font-black text-xs border border-emerald-200 dark:border-emerald-800"
             >
               Browse Plans

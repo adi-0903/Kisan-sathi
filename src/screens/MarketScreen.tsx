@@ -161,27 +161,28 @@ export function MarketScreen() {
   }, [prices, searchQuery]);
 
   const grouped = useMemo(() => {
-    const buckets: Record<MarketCategory, MarketItem[]> = {
-      crops: [],
-      vegetables: [],
-      fruits: [],
-    };
+    const crops: MarketItem[] = [];
+    const vegetables: MarketItem[] = [];
+    const fruits: MarketItem[] = [];
     for (const item of filteredPrices) {
-      buckets[getCategory(item)].push(item);
+      const cat = getCategory(item);
+      if (cat === 'crops') crops.push(item);
+      else if (cat === 'vegetables') vegetables.push(item);
+      else fruits.push(item);
     }
-    return buckets;
+    return { crops, vegetables, fruits };
   }, [filteredPrices]);
 
   const expenseData = useMemo(() => {
-    const g: Record<string, number> = {};
-    (finances || []).forEach((entry) => {
-      if (entry?.type !== 'expense') return;
+    const g = new Map<string, number>();
+    finances.forEach((entry) => {
+      if (entry.type !== 'expense') return;
       const amt = Number(entry.amount) || 0;
       if (amt <= 0) return;
       const label = (entry.category || 'Other').trim().slice(0, 14);
-      g[label] = (g[label] || 0) + amt;
+      g.set(label, (g.get(label) || 0) + amt);
     });
-    return Object.entries(g)
+    return Array.from(g.entries())
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 6);
@@ -307,7 +308,7 @@ export function MarketScreen() {
         <ScreenHeader
           title={t('live_mandi', 'Live Mandi Rates')}
           subtitle={`${selectedState}${latestDate ? ` • ${latestDate}` : ''}`}
-          onBack={() => navigate(-1)}
+          onBack={() => { navigate(-1); }}
           sticky={false}
           className="border-b-0 bg-transparent dark:bg-transparent backdrop-blur-none"
           rightSlot={
@@ -330,7 +331,7 @@ export function MarketScreen() {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); }}
               placeholder="Search wheat, tomato, mandi..."
               aria-label="Search crop or mandi"
               className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD] dark:border-[#404940] text-xs font-medium text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/70 focus:outline-none focus:border-[#005223]"
@@ -339,7 +340,7 @@ export function MarketScreen() {
           <select
             aria-label="Select state"
             value={selectedState}
-            onChange={(e) => setSelectedState(e.target.value)}
+            onChange={(e) => { setSelectedState(e.target.value); }}
             className="min-h-[40px] px-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#1C211C] border border-[#BFC9BD] dark:border-[#404940] text-xs font-bold text-[#005223] dark:text-[#8ED799] focus:outline-none focus:border-[#005223] max-w-[130px]"
           >
             {STATES.map((st) => (
@@ -360,7 +361,7 @@ export function MarketScreen() {
               key={tab.id}
               type="button"
               aria-pressed={activeTab === tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => { setActiveTab(tab.id); }}
               className={`min-h-[34px] px-3.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-all ${
                 activeTab === tab.id
                   ? 'bg-[#005223] dark:bg-[#8ED799] text-white dark:text-[#003916] shadow-sm'
@@ -390,7 +391,7 @@ export function MarketScreen() {
             <p>{error}</p>
             <button
               type="button"
-              onClick={() => loadPrices(selectedState, true)}
+              onClick={() => { void loadPrices(selectedState, true); }}
               className="min-h-[40px] px-5 rounded-full bg-[#BA1A1A] text-white text-xs font-bold"
             >
               Retry
@@ -398,9 +399,19 @@ export function MarketScreen() {
           </div>
         ) : (
           sectionsToRender.map((cat) => {
-            const meta = SECTION_META[cat];
+            const meta =
+              cat === 'crops'
+                ? SECTION_META.crops
+                : cat === 'vegetables'
+                  ? SECTION_META.vegetables
+                  : SECTION_META.fruits;
             const Icon = meta.icon;
-            const items = grouped[cat];
+            const items =
+              cat === 'crops'
+                ? grouped.crops
+                : cat === 'vegetables'
+                  ? grouped.vegetables
+                  : grouped.fruits;
             const showAllIndiaHint = cat === 'crops' && !isAllIndia && items.length <= 5 && !searchQuery.trim();
 
             return (
@@ -463,7 +474,7 @@ export function MarketScreen() {
             </h2>
             <button
               type="button"
-              onClick={() => navigate('/finance')}
+              onClick={() => { navigate('/finance'); }}
               className="text-xs font-bold text-[#005223] dark:text-[#8ED799] hover:underline"
             >
               Open Finance

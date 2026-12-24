@@ -48,14 +48,16 @@ export function LogisticsScreen() {
       'transport_requests',
       [{ field: 'farmerId', op: '==', value: user.uid }],
       (items) => {
-        const sorted = [...(Array.isArray(items) ? items : [])].sort((a: any, b: any) =>
-          String(b?.createdAt || '').localeCompare(String(a?.createdAt || ''))
+        const sorted = [...(Array.isArray(items) ? items : [])].sort((a, b) =>
+          String((b as { createdAt?: unknown }).createdAt || '').localeCompare(
+            String((a as { createdAt?: unknown }).createdAt || '')
+          )
         );
         setRequests(sorted as TransportRequest[]);
         setLoading(false);
       }
     );
-    return () => unsub();
+    return () => { unsub(); };
   }, [user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -105,7 +107,7 @@ export function LogisticsScreen() {
       <ScreenHeader
         title={t('logistics_title')}
         subtitle="Real farm-to-mandi requests"
-        onBack={() => navigate(-1)}
+        onBack={() => { navigate(-1); }}
       />
 
       <div className="flex-1 p-4 space-y-5">
@@ -129,7 +131,7 @@ export function LogisticsScreen() {
             <span>Post Transport Request</span>
           </h2>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={(e) => { void handleSubmit(e); }} className="space-y-4">
             <div>
               <label htmlFor="log-pickup" className="block text-[11px] font-bold uppercase tracking-wider text-[#404940] dark:text-[#BFC9BD] mb-1.5">Pickup Location</label>
               <div className="relative">
@@ -139,7 +141,7 @@ export function LogisticsScreen() {
                   required
                   type="text"
                   value={pickup}
-                  onChange={e => setPickup(e.target.value)}
+                  onChange={e => { setPickup(e.target.value); }}
                   placeholder="Farm address / Village"
                   className="block w-full min-h-[46px] pl-10 pr-4 bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/60 border border-[#BFC9BD] dark:border-[#404940] rounded-xl focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] text-sm"
                 />
@@ -155,7 +157,7 @@ export function LogisticsScreen() {
                   required
                   type="text"
                   value={dropoff}
-                  onChange={e => setDropoff(e.target.value)}
+                  onChange={e => { setDropoff(e.target.value); }}
                   placeholder="Mandi / Warehouse"
                   className="block w-full min-h-[46px] pl-10 pr-4 bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] placeholder:text-[#404940]/60 border border-[#BFC9BD] dark:border-[#404940] rounded-xl focus:ring-2 focus:ring-[#005223]/25 focus:border-[#005223] text-sm"
                 />
@@ -167,7 +169,7 @@ export function LogisticsScreen() {
               <select
                 id="log-vehicle"
                 value={vehiclePreference}
-                onChange={e => setVehiclePreference(e.target.value)}
+                onChange={e => { setVehiclePreference(e.target.value); }}
                 className="w-full min-h-[46px] px-3.5 bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl text-sm"
               >
                 <option>Mini Truck (1–1.5 Tons)</option>
@@ -188,7 +190,7 @@ export function LogisticsScreen() {
                     min={getLocalISODate()}
                     type="date"
                     value={date}
-                    onChange={e => setDate(e.target.value)}
+                    onChange={e => { setDate(e.target.value); }}
                     className="block w-full min-h-[46px] pl-10 pr-3 bg-[#F7FAF3] dark:bg-[#101410] border border-[#BFC9BD] dark:border-[#404940] rounded-xl text-sm text-[#181D18] dark:text-[#E0E4DC] [&::-webkit-calendar-picker-indicator]:dark:invert"
                   />
                 </div>
@@ -205,7 +207,7 @@ export function LogisticsScreen() {
                     step="0.1"
                     placeholder="1.5"
                     value={weight}
-                    onChange={e => setWeight(e.target.value)}
+                    onChange={e => { setWeight(e.target.value); }}
                     className="block w-full min-h-[46px] pl-10 pr-14 font-tabular bg-[#F7FAF3] dark:bg-[#101410] text-[#181D18] dark:text-[#E0E4DC] border border-[#BFC9BD] dark:border-[#404940] rounded-xl text-sm"
                   />
                   <span className="absolute right-3.5 top-3.5 text-[#404940] dark:text-[#BFC9BD] text-xs font-bold">Tons</span>
@@ -268,7 +270,7 @@ export function LogisticsScreen() {
                   <button
                     type="button"
                     aria-label="Delete request"
-                    onClick={() => handleDelete(req.id)}
+                    onClick={() => { void handleDelete(req.id); }}
                     className="w-8 h-8 rounded-full flex items-center justify-center text-[#404940] dark:text-[#BFC9BD] hover:text-[#BA1A1A] shrink-0"
                   >
                     <Trash2 size={15} />

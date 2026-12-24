@@ -2,8 +2,48 @@ import { Router } from "express";
 import { dataLimiter } from "../middleware/rateLimiter";
 import { createErrorResponse } from "../utils/errors";
 import { isGeminiEnabled, initGemini } from "../services/ai";
+import { asyncHandler, safeExternalFetch } from "../utils/security";
 
 const router = Router();
+
+interface WeatherItem {
+  dt: number;
+  main: {
+    temp: number;
+    temp_min: number;
+    temp_max: number;
+    feels_like?: number;
+    humidity?: number;
+    pressure?: number;
+  };
+  weather: Array<{ main: string; description: string; icon: string }>;
+  wind?: { speed?: number };
+  pop?: number;
+}
+
+interface CurrentWeatherPayload {
+  dt?: number;
+  name?: string;
+  sys?: { country?: string };
+  main?: { temp?: number; feels_like?: number; humidity?: number; pressure?: number };
+  visibility?: number;
+  wind?: { speed?: number };
+  weather?: Array<{ main?: string; description?: string; icon?: string }>;
+}
+
+interface DailyForecastItem {
+  day: string;
+  date: string;
+  temp: number;
+  tempMin: number;
+  tempMax: number;
+  main: string;
+  condition: string;
+  description: string;
+  windSpeed: number;
+  rainProb: number;
+  icon: string;
+}
 
 interface CoordsResult {
   lat: string;
@@ -35,9 +75,11 @@ async function resolveCoords(
   const state = typeof stateRaw === "string" ? stateRaw.trim() : "";
   if (city) {
     const query = [city, state, "IN"].filter(Boolean).join(",");
-    const geoRes = await fetch(
-      `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(query)}&limit=1&appid=${apiKey}`
-    );
+    const geoUrl = new URL("https://api.openweathermap.org/geo/1.0/direct");
+    geoUrl.searchParams.set("q", query);
+    geoUrl.searchParams.set("limit", "1");
+    geoUrl.searchParams.set("appid", apiKey);
+    const geoRes = await safeExternalFetch(geoUrl.toString());
     if (geoRes.ok) {
       const geoData = (await geoRes.json()) as Array<{ lat?: number; lon?: number; name?: string; state?: string }>;
       if (Array.isArray(geoData) && geoData[0]?.lat !== undefined && geoData[0]?.lon !== undefined) {
@@ -54,7 +96,7 @@ async function resolveCoords(
   return { lat: "30.9010", lon: "75.8573", label: "Ludhiana, Punjab" };
 }
 
-router.get("/", dataLimiter, async (req, res) => {
+router.get("/", dataLimiter, asyncHandler(async (req, res) => {
   try {
     const apiKey = process.env.OPENWEATHER_API_KEY;
     if (!apiKey) {
@@ -75,9 +117,21 @@ router.get("/", dataLimiter, async (req, res) => {
       req.query.state
     );
 
+    const currentUrl = new URL("https://api.openweathermap.org/data/2.5/weather");
+    currentUrl.searchParams.set("lat", lat);
+    currentUrl.searchParams.set("lon", lon);
+    currentUrl.searchParams.set("units", "metric");
+    currentUrl.searchParams.set("appid", apiKey);
+
+    const forecastUrl = new URL("https://api.openweathermap.org/data/2.5/forecast");
+    forecastUrl.searchParams.set("lat", lat);
+    forecastUrl.searchParams.set("lon", lon);
+    forecastUrl.searchParams.set("units", "metric");
+    forecastUrl.searchParams.set("appid", apiKey);
+
     const [currentRes, forecastRes] = await Promise.all([
-      fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${apiKey}`),
-      fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&units=metric&appid=${apiKey}`),
+      safeExternalFetch(currentUrl.toString()),
+      safeExternalFetch(forecastUrl.toString()),
     ]);
 
     if (!currentRes.ok || !forecastRes.ok) {
@@ -86,12 +140,12 @@ router.get("/", dataLimiter, async (req, res) => {
       return;
     }
 
-    const currentData = (await currentRes.json()) as any;
-    const forecastData = (await forecastRes.json()) as any;
+    const currentData = (await currentRes.json()) as CurrentWeatherPayload;
+    const forecastData = (await forecastRes.json()) as { list?: WeatherItem[] };
 
     const toIST = (dateObj: Date) => new Date(dateObj.getTime() + 5.5 * 60 * 60 * 1000);
 
-    const dailyData: any[] = [];
+    const dailyData: DailyForecastItem[] = [];
     const seenDays = new Set<string>();
 
     for (const item of forecastData.list || []) {
@@ -117,7 +171,7 @@ router.get("/", dataLimiter, async (req, res) => {
       }
     }
 
-    const hourly = (forecastData.list || []).slice(0, 8).map((item: any) => {
+    const hourly = (forecastData.list || []).slice(0, 8).map((item) => {
       const istDate = toIST(new Date(item.dt * 1000));
       const hour = istDate.getUTCHours();
       const ampm = hour >= 12 ? "PM" : "AM";
@@ -160,17 +214,17 @@ router.get("/", dataLimiter, async (req, res) => {
       hourly,
       forecast: dailyData,
     });
-  } catch (error: any) {
-    console.error("Weather API Error:", error.message || error);
+  } catch (error: unknown) {
+    console.error("Weather API Error:", error instanceof Error ? error.message : error);
     res.status(500).json(createErrorResponse("Failed to fetch weather data.", "INTERNAL_SERVER_ERROR"));
   }
-});
+}));
 
 const sprayRecCache = new Map<string, { payload: Record<string, unknown>; timestamp: number }>();
 const SPRAY_CACHE_TTL_MS = 15 * 60 * 1000;
 const SPRAY_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
 
-router.post("/spray-recommendation", dataLimiter, async (req, res) => {
+router.post("/spray-recommendation", dataLimiter, asyncHandler(async (req, res) => {
   try {
     const { forecastData } = req.body;
     const firstDay = Array.isArray(forecastData) && forecastData.length > 0 ? forecastData[0] : null;
@@ -205,9 +259,10 @@ Respond in JSON format: { "recommendation": "Spray Now / Wait", "reasoning": "Si
             sprayRecCache.set(cacheKey, { payload: parsed, timestamp: Date.now() });
             return res.json(parsed);
           }
-        } catch (geminiError: any) {
-          const status = geminiError?.status ?? geminiError?.code ?? "ERR";
-          console.warn(`[spray-rec] ${model} unavailable (${status}), trying fallback.`);
+        } catch (geminiError: unknown) {
+          const errObj = geminiError as { status?: unknown; code?: unknown } | null;
+          const status = errObj?.status ?? errObj?.code ?? "ERR";
+          console.warn(`[spray-rec] ${model} unavailable (${String(status)}), trying fallback.`);
         }
       }
     }
@@ -239,10 +294,10 @@ Respond in JSON format: { "recommendation": "Spray Now / Wait", "reasoning": "Si
     };
     sprayRecCache.set(cacheKey, { payload: rulePayload, timestamp: Date.now() });
     res.json(rulePayload);
-  } catch (error: any) {
-    console.error("Spray recommendation exception:", error.message || error);
+  } catch (error: unknown) {
+    console.error("Spray recommendation exception:", error instanceof Error ? error.message : error);
     res.status(500).json(createErrorResponse("Failed to generate recommendation", "INTERNAL_SERVER_ERROR"));
   }
-});
+}));
 
 export default router;

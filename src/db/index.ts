@@ -20,8 +20,10 @@ export const createPool = () => {
   });
 };
 
+type DbInstance = ReturnType<typeof drizzle<typeof schema>>;
+
 let poolInstance: pg.Pool | null = null;
-let dbInstance: any = null;
+let dbInstance: DbInstance | null = null;
 
 export const getPool = (): pg.Pool => {
   if (!connectionString) {
@@ -55,12 +57,12 @@ const getDb = () => {
   return dbInstance;
 };
 
-export const db = new Proxy({} as any, {
+export const db = new Proxy({} as DbInstance, {
   get(_target, prop) {
     const database = getDb();
     if (!database) {
       throw new Error("NEON_DATABASE_URL environment variable is required. Database operation failed.");
     }
-    return Reflect.get(database, prop);
+    return Reflect.get(database, prop) as unknown;
   },
 });

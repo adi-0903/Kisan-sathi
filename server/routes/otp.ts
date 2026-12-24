@@ -3,6 +3,7 @@ import crypto from "crypto";
 import rateLimit from "express-rate-limit";
 import { db } from "../../src/db/index.js";
 import { findUserConflict } from "../utils/users";
+import { asyncHandler, escapeHtml, safeExternalFetch } from "../utils/security";
 
 const router = Router();
 
@@ -156,14 +157,13 @@ router.post("/verify-firebase-token", otpVerifyLimiter, (req, res) => {
         });
       }
 
-      const lookupRes = await fetch(
-        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(config.apiKey)}`,
-        {
+      const lookupUrl = new URL("https://identitytoolkit.googleapis.com/v1/accounts:lookup");
+      lookupUrl.searchParams.set("key", config.apiKey);
+      const lookupRes = await safeExternalFetch(lookupUrl.toString(), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ idToken }),
-        }
-      );
+        });
 
       const lookupData = (await lookupRes.json().catch(() => ({}))) as {
         users?: Array<{ phoneNumber?: string; localId?: string }>;
@@ -215,7 +215,8 @@ async function sendBrevoEmailOtp(
     return { success: false, error: "Brevo email credentials are not configured." };
   }
 
-  const greetingName = recipientName?.trim() ? ` ${recipientName.trim()}` : "";
+  const safeName = recipientName?.trim() ? ` ${escapeHtml(recipientName.trim())}` : "";
+  const safeOtpCode = escapeHtml(otpCode);
   const htmlContent = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background:#f4f7f2; padding:24px; color:#1c2b1e;">
       <div style="max-width:460px; margin:0 auto; background:#ffffff; border-radius:20px; overflow:hidden; border:1px solid #d9e8d7; box-shadow:0 8px 24px rgba(5,41,26,0.08);">
@@ -224,9 +225,9 @@ async function sendBrevoEmailOtp(
           <div style="font-size:12px; color:#d1fae5; margin-top:4px;">Har Kisan Ka Smart Saathi</div>
         </div>
         <div style="padding:28px 24px; text-align:center;">
-          <p style="font-size:15px; margin:0 0 8px;">Hello${greetingName},</p>
+          <p style="font-size:15px; margin:0 0 8px;">Hello${safeName},</p>
           <p style="font-size:14px; color:#4b5563; margin:0 0 22px;">Use the verification code below to continue on Kisan Saathi:</p>
-          <div style="display:inline-block; background:#edf7eb; border:2px solid #0c6b43; border-radius:14px; padding:14px 28px; font-size:32px; font-weight:900; letter-spacing:8px; color:#05291a;">${otpCode}</div>
+          <div style="display:inline-block; background:#edf7eb; border:2px solid #0c6b43; border-radius:14px; padding:14px 28px; font-size:32px; font-weight:900; letter-spacing:8px; color:#05291a;">${safeOtpCode}</div>
           <p style="font-size:12px; color:#6b7280; margin:20px 0 0;">This code expires in <strong>5 minutes</strong>. Never share it with anyone.</p>
         </div>
         <div style="background:#f8faf7; padding:12px 24px; text-align:center; font-size:11px; color:#9ca3af; border-top:1px solid #eef2ec;">
@@ -237,7 +238,7 @@ async function sendBrevoEmailOtp(
   `;
 
   try {
-    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    const response = await safeExternalFetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
         "api-key": apiKey,
@@ -257,17 +258,17 @@ async function sendBrevoEmailOtp(
       return { success: true };
     }
 
-    const errData: any = await response.json().catch(() => ({}));
-    const message = errData?.message || `Brevo HTTP ${response.status}`;
+    const errData = (await response.json().catch(() => ({}))) as { message?: string };
+    const message = errData.message || `Brevo HTTP ${response.status}`;
     console.error(`Brevo Email Error: ${response.status} - ${message}`);
     return { success: false, error: message };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error calling Brevo API:", err);
-    return { success: false, error: err.message || String(err) };
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
-router.post("/send", otpSendLimiter, async (req, res) => {
+router.post("/send", otpSendLimiter, asyncHandler(async (req, res) => {
   try {
     const { email, phone, name, channel } = req.body ?? {};
     cleanupExpiredOtps();
@@ -357,13 +358,13 @@ router.post("/send", otpSendLimiter, async (req, res) => {
     return res.status(503).json({
       error: "Email OTP service is not configured. Set BREVO_API_KEY and BREVO_SENDER_EMAIL.",
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error in /api/otp/send:", err);
     res.status(500).json({ error: "Failed to send verification code." });
   }
-});
+}));
 
-router.post("/verify", otpVerifyLimiter, async (req, res) => {
+router.post("/verify", otpVerifyLimiter, asyncHandler(async (req, res) => {
   try {
     const { email, phone, code, channel } = req.body ?? {};
     const submitted = String(code || "").trim();
@@ -449,10 +450,10 @@ router.post("/verify", otpVerifyLimiter, async (req, res) => {
     return res
       .status(400)
       .json({ error: "Incorrect email verification code. Please check and try again." });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error in /api/otp/verify:", err);
     res.status(500).json({ error: "Failed to verify code." });
   }
-});
+}));
 
 export default router;

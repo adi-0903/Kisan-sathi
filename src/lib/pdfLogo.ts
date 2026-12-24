@@ -15,7 +15,7 @@ export function getLogoPngBase64(): Promise<string> {
         resolve('');
       }
     };
-    img.onerror = () => resolve('');
+    img.onerror = () => { resolve(''); };
     img.src = '/images/logo.png';
   });
 }

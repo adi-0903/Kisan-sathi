@@ -172,13 +172,13 @@ export function AIScreen() {
     setIsListening(true);
 
     recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript || '';
+      const transcript = event.results[0][0]?.transcript || '';
       if (!isMountedRef.current) return;
       setIsListening(false);
       recognitionRef.current = null;
       if (transcript.trim()) {
         setInput(transcript);
-        handleSend(transcript, true);
+        void handleSend(transcript, true);
       }
     };
 
@@ -217,7 +217,7 @@ export function AIScreen() {
         <div className="flex items-center">
           <button
             type="button"
-            onClick={() => navigate(-1)}
+            onClick={() => { navigate(-1); }}
             aria-label="Go back"
             className="mr-3 p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-[#ECEFE7] dark:bg-[#272B26] text-[#181D18] dark:text-[#E0E4DC] hover:bg-[#E0E4DC] dark:hover:bg-[#323631] transition-colors"
           >
@@ -277,7 +277,7 @@ export function AIScreen() {
                 <div className="mt-2 pt-1.5 border-t border-[#BFC9BD]/40 dark:border-[#404940] flex justify-end">
                   <button
                     type="button"
-                    onClick={() => speakText(msg.text)}
+                    onClick={() => { speakText(msg.text); }}
                     aria-label="Read message aloud"
                     className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#005223] dark:text-[#8ED799] hover:opacity-80 px-2 py-0.5 rounded-full bg-[#236B38]/8 dark:bg-[#8ED799]/10 transition-colors"
                   >
@@ -334,11 +334,11 @@ export function AIScreen() {
             type="text"
             aria-label="Ask Kisan GPT"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => { setInput(e.target.value); }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                handleSend(input, false);
+                void handleSend(input, false);
               }
             }}
             placeholder={t('ask_ai_placeholder')}
@@ -346,7 +346,7 @@ export function AIScreen() {
           />
           <button
             type="button"
-            onClick={() => handleSend(input, false)}
+            onClick={() => { void handleSend(input, false); }}
             disabled={!input.trim() || loading}
             aria-label="Send message"
             className="p-3 bg-primary hover:bg-primary-dark text-primary-foreground rounded-full shrink-0 disabled:opacity-50 transition-colors"
@@ -358,7 +358,7 @@ export function AIScreen() {
 
       <PremiumModal
         isOpen={showPremiumOptions}
-        onClose={() => setShowPremiumOptions(false)}
+        onClose={() => { setShowPremiumOptions(false); }}
         message="Your 30-day free trial has expired. Upgrade to keep using Kisan GPT."
       />
     </div>

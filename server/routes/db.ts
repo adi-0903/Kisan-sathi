@@ -12,6 +12,7 @@ import {
   normalizeEmailKey,
   stripSensitiveUserFields,
 } from "../utils/users";
+import { asyncHandler, createSecureId } from "../utils/security";
 
 function isPgUniqueViolation(err: unknown): boolean {
   const e = err as { code?: string; cause?: { code?: string } } | null;
@@ -28,7 +29,7 @@ const router = Router();
 router.use(dataLimiter);
 router.use(requireAuth);
 
-router.get("/list", async (req, res) => {
+router.get("/list", asyncHandler(async (req, res) => {
   try {
     const { collection } = req.query;
     const sessionUid = req.header("x-session-uid")?.trim() || "";
@@ -81,9 +82,9 @@ router.get("/list", async (req, res) => {
     console.error("Error in /api/db/list:", getErrMsg(err));
     res.status(500).json({ error: "Database query failed" });
   }
-});
+}));
 
-router.get("/aggregate", async (req, res) => {
+router.get("/aggregate", asyncHandler(async (req, res) => {
   try {
     const { keySuffix } = req.query;
     if (!keySuffix || typeof keySuffix !== "string") {
@@ -119,9 +120,9 @@ router.get("/aggregate", async (req, res) => {
     console.error("Error in /api/db/aggregate:", getErrMsg(err));
     res.status(500).json({ error: "Database aggregation failed" });
   }
-});
+}));
 
-router.get("/get", async (req, res) => {
+router.get("/get", asyncHandler(async (req, res) => {
   try {
     const { collection, docId } = req.query;
     const sessionUid = req.header("x-session-uid")?.trim() || "";
@@ -165,9 +166,9 @@ router.get("/get", async (req, res) => {
     console.error("Error in /api/db/get:", getErrMsg(err));
     res.status(500).json({ error: "Database query failed" });
   }
-});
+}));
 
-router.post("/set", async (req, res) => {
+router.post("/set", asyncHandler(async (req, res) => {
   try {
     const { collection, docId, data } = req.body ?? {};
     const sessionUid = req.header("x-session-uid")?.trim() || "";
@@ -273,7 +274,7 @@ router.post("/set", async (req, res) => {
       const normalizedEmail = data.email !== undefined ? normalizeEmailKey(data.email) : undefined;
       const normalizedPhone = data.phone !== undefined ? formatCanonicalPhone(data.phone) : undefined;
 
-      const writeResult = await db.transaction(async (tx: typeof db) => {
+      const writeResult = await db.transaction(async (tx) => {
         await acquireUserIdentityLock(tx);
 
         const conflict = await findUserConflict(tx, {
@@ -358,9 +359,9 @@ router.post("/set", async (req, res) => {
     console.error("Error in /api/db/set:", getErrMsg(err));
     res.status(500).json({ error: "Database write failed" });
   }
-});
+}));
 
-router.post("/add", async (req, res) => {
+router.post("/add", asyncHandler(async (req, res) => {
   try {
     const { collection, data } = req.body ?? {};
     const sessionUid = req.header("x-session-uid")?.trim() || "";
@@ -368,7 +369,7 @@ router.post("/add", async (req, res) => {
       return res.status(400).json({ error: "Collection and data are required" });
     }
 
-    const docId = data.id || Math.random().toString(36).substring(2, 10);
+    const docId = data.id || createSecureId();
     const now = new Date().toISOString();
     const docData = { ...data, id: docId, uid: docId, createdAt: data.createdAt || now };
 
@@ -422,7 +423,7 @@ router.post("/add", async (req, res) => {
       const normalizedEmail = data.email !== undefined ? normalizeEmailKey(data.email) : undefined;
       const normalizedPhone = data.phone !== undefined ? formatCanonicalPhone(data.phone) : undefined;
 
-      const writeResult = await db.transaction(async (tx: typeof db) => {
+      const writeResult = await db.transaction(async (tx) => {
         await acquireUserIdentityLock(tx);
 
         const conflict = await findUserConflict(tx, {
@@ -478,9 +479,9 @@ router.post("/add", async (req, res) => {
     console.error("Error in /api/db/add:", getErrMsg(err));
     res.status(500).json({ error: "Database write failed" });
   }
-});
+}));
 
-router.post("/update", async (req, res) => {
+router.post("/update", asyncHandler(async (req, res) => {
   try {
     const { collection, docId, data } = req.body ?? {};
     const sessionUid = req.header("x-session-uid")?.trim() || "";
@@ -545,7 +546,7 @@ router.post("/update", async (req, res) => {
       const normalizedEmail = data.email !== undefined ? normalizeEmailKey(data.email) : undefined;
       const normalizedPhone = data.phone !== undefined ? formatCanonicalPhone(data.phone) : undefined;
 
-      const writeResult = await db.transaction(async (tx: typeof db) => {
+      const writeResult = await db.transaction(async (tx) => {
         await acquireUserIdentityLock(tx);
 
         if (normalizedPhone || normalizedEmail) {
@@ -638,9 +639,9 @@ router.post("/update", async (req, res) => {
     console.error("Error in /api/db/update:", getErrMsg(err));
     res.status(500).json({ error: "Database write failed" });
   }
-});
+}));
 
-router.post("/delete", async (req, res) => {
+router.post("/delete", asyncHandler(async (req, res) => {
   try {
     const { collection, docId } = req.body ?? {};
     const sessionUid = req.header("x-session-uid")?.trim() || "";
@@ -679,6 +680,6 @@ router.post("/delete", async (req, res) => {
     console.error("Error in /api/db/delete:", getErrMsg(err));
     res.status(500).json({ error: "Database delete failed" });
   }
-});
+}));
 
 export default router;

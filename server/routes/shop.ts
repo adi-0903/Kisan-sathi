@@ -4,6 +4,7 @@ import { db } from "../../src/db/index.js";
 import { ordersTable, productsTable } from "../../src/db/schema.js";
 import { dataLimiter } from "../middleware/rateLimiter";
 import { createErrorResponse } from "../utils/errors";
+import { asyncHandler, createSecureId } from "../utils/security";
 
 const router = Router();
 
@@ -22,7 +23,7 @@ class CheckoutError extends Error {
   }
 }
 
-router.post("/checkout", dataLimiter, async (req, res) => {
+router.post("/checkout", dataLimiter, asyncHandler(async (req, res) => {
   try {
     const sessionUid = req.header("x-session-uid")?.trim();
     if (!sessionUid) {
@@ -54,9 +55,9 @@ router.post("/checkout", dataLimiter, async (req, res) => {
 
     // Aggregate duplicate productId entries cleanly
     const requestedMap = new Map<string, number>();
-    for (const raw of items as CheckoutItemInput[]) {
-      const productId = typeof raw?.productId === "string" ? raw.productId.trim() : "";
-      const qty = Number(raw?.quantity);
+    for (const raw of items as Partial<CheckoutItemInput>[]) {
+      const productId = typeof raw.productId === "string" ? raw.productId.trim() : "";
+      const qty = Number(raw.quantity);
       if (!productId || !Number.isInteger(qty) || qty <= 0 || qty > 1000) {
         return res
           .status(400)
@@ -141,7 +142,7 @@ router.post("/checkout", dataLimiter, async (req, res) => {
       const inserted: Array<{ id: string; supplierId: string; totalAmount: number }> = [];
 
       for (const [supplierId, orderItems] of groupedBySupplier.entries()) {
-        const orderId = `ord_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        const orderId = createSecureId("ord");
         const serverTotal = orderItems.reduce((sum, item) => sum + item.totalAmount, 0);
 
         await tx.insert(ordersTable).values({
@@ -173,7 +174,7 @@ router.post("/checkout", dataLimiter, async (req, res) => {
       orders: createdOrders,
       paymentMethod: "Pay on Delivery",
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err instanceof CheckoutError) {
       return res.status(err.status).json(createErrorResponse(err.message, err.code));
     }
@@ -182,6 +183,6 @@ router.post("/checkout", dataLimiter, async (req, res) => {
       .status(500)
       .json(createErrorResponse("Failed to place order. Please try again.", "INTERNAL_SERVER_ERROR"));
   }
-});
+}));
 
 export default router;
