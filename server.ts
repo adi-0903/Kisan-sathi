@@ -15,26 +15,33 @@ import locationsRoutes from "./server/routes/locations";
 import authRoutes from "./server/routes/auth";
 import shopRoutes from "./server/routes/shop";
 import { getPool, closePool } from "./src/db/index";
+import { unknownApiLimiter } from "./server/middleware/rateLimiter";
+import { stopRateLimitCleanup } from "./server/middleware/pgRateLimitStore";
+import { attachSession } from "./server/middleware/auth";
+import { createErrorResponse, sendSafeServerError } from "./server/utils/errors";
+import { generateErrorId, logInfo, logServerError } from "./server/utils/logger";
 
-console.log("=== KisaniSaathi Server Startup ===");
-const envVars = [
-  { key: "NEON_DATABASE_URL", isSet: Boolean(process.env.NEON_DATABASE_URL), required: true },
-  { key: "GEMINI_API_KEY", isSet: Boolean(process.env.GEMINI_API_KEY), required: false },
-  { key: "OPENWEATHER_API_KEY", isSet: Boolean(process.env.OPENWEATHER_API_KEY), required: false },
-  { key: "DATAGOVIN_API_KEY", isSet: Boolean(process.env.DATAGOVIN_API_KEY), required: false },
-  { key: "BREVO_API_KEY", isSet: Boolean(process.env.BREVO_API_KEY), required: false },
-  { key: "FIREBASE_API_KEY", isSet: Boolean(process.env.FIREBASE_API_KEY), required: false },
-  { key: "FIREBASE_PROJECT_ID", isSet: Boolean(process.env.FIREBASE_PROJECT_ID), required: false },
-];
-
-envVars.forEach(({ key, isSet, required }) => {
-  console.log(`| ${key.padEnd(25)} | ${isSet ? "✅ SET" : required ? "❌ MISSING" : "⚠️ MISSING"} |`);
-});
+const isProdEnv = process.env.NODE_ENV === "production";
+if (!isProdEnv) {
+  logInfo("=== KisaniSaathi Server Startup ===");
+  const envVars = [
+    { key: "NEON_DATABASE_URL", isSet: Boolean(process.env.NEON_DATABASE_URL), required: true },
+    { key: "GEMINI_API_KEY", isSet: Boolean(process.env.GEMINI_API_KEY), required: false },
+    { key: "OPENWEATHER_API_KEY", isSet: Boolean(process.env.OPENWEATHER_API_KEY), required: false },
+    { key: "DATAGOVIN_API_KEY", isSet: Boolean(process.env.DATAGOVIN_API_KEY), required: false },
+    { key: "BREVO_API_KEY", isSet: Boolean(process.env.BREVO_API_KEY), required: false },
+    { key: "FIREBASE_API_KEY", isSet: Boolean(process.env.FIREBASE_API_KEY), required: false },
+    { key: "FIREBASE_PROJECT_ID", isSet: Boolean(process.env.FIREBASE_PROJECT_ID), required: false },
+  ];
+  envVars.forEach(({ key, isSet, required }) => {
+    logInfo(`| ${key.padEnd(25)} | ${isSet ? "✅ SET" : required ? "❌ MISSING" : "⚠️ MISSING"} |`);
+  });
+  logInfo("===================================\n");
+}
 
 if (!process.env.GEMINI_API_KEY) {
-  console.error("\nCRITICAL: GEMINI_API_KEY must be set for full AI functionality.");
+  console.warn("AI service key is missing; AI endpoints will return 503 until configured.");
 }
-console.log("===================================\n");
 
 async function initDatabase() {
   const pool = getPool();
@@ -57,6 +64,16 @@ async function initDatabase() {
     CREATE INDEX IF NOT EXISTS products_supplier_status_idx ON products (supplier_id, status);
     CREATE INDEX IF NOT EXISTS orders_buyer_idx ON orders (buyer_id);
     CREATE INDEX IF NOT EXISTS orders_supplier_idx ON orders (supplier_id);
+  `);
+
+  // Shared multi-instance rate-limit counter table
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      key TEXT PRIMARY KEY,
+      hits INTEGER NOT NULL DEFAULT 1,
+      reset_at TIMESTAMPTZ NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS rate_limits_reset_at_idx ON rate_limits (reset_at);
   `);
 
   // Hard PostgreSQL UNIQUE partial indexes on normalized user phone & email
@@ -83,7 +100,7 @@ async function initDatabase() {
         AND lower(btrim((data::jsonb)->>'email')) NOT LIKE '%@farm.app.local';
   `);
 
-  console.log("PostgreSQL schema & unique indexes verified successfully.");
+  logInfo("PostgreSQL schema & unique indexes verified successfully.");
 }
 
 async function startServer() {
@@ -93,8 +110,7 @@ async function startServer() {
   try {
     await initDatabase();
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error("Database initialization failed:", msg);
+    logServerError(generateErrorId(), "initDatabase", err);
   }
 
   const isProduction = process.env.NODE_ENV === "production";
@@ -149,8 +165,9 @@ async function startServer() {
     })
   );
 
-  app.use(cors());
+  app.use(cors({ origin: true, credentials: true }));
   app.use(express.json({ limit: "5mb" }));
+  app.use(attachSession);
 
   // Mount API routes
   app.use("/api", healthRoutes);
@@ -164,12 +181,21 @@ async function startServer() {
   app.use("/api/shop", shopRoutes);
 
   // Clean 404 for unknown API routes (never return index.html for broken API calls)
-  app.use("/api/*", (_req, res) => {
-    res.status(404).json({ error: "API endpoint not found." });
+  app.use("/api/*", unknownApiLimiter, (_req, res) => {
+    res.status(404).json(createErrorResponse("The requested resource was not found.", "NOT_FOUND"));
   });
 
   if (isProduction) {
-    app.use(express.static(path.resolve("./dist"), { maxAge: "7d" }));
+    // Never expose the compiled server bundle or source maps from dist/
+    app.use((req, res, next) => {
+      const p = req.path.toLowerCase();
+      if (p === "/server.cjs" || p.endsWith(".cjs") || p.endsWith(".map")) {
+        res.status(404).json(createErrorResponse("The requested resource was not found.", "NOT_FOUND"));
+        return;
+      }
+      next();
+    });
+    app.use(express.static(path.resolve("./dist"), { maxAge: "7d", dotfiles: "deny" }));
     app.get("*", (_req, res) => {
       res.setHeader("Cache-Control", "no-cache");
       res.sendFile(path.resolve("./dist/index.html"));
@@ -182,26 +208,36 @@ async function startServer() {
     app.use(vite.middlewares);
   }
 
-  // Global error handler (prevents raw stack traces leaking to clients)
+  // Global error handler (never leaks stack traces, DB errors, or paths to clients)
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    const e = err as { type?: string; message?: string; body?: unknown } | null;
+    const e = err as { type?: string } | null;
     if (e?.type === "entity.too.large") {
-      return res.status(413).json({ error: "Request payload is too large (max 5MB)." });
+      res.status(413).json(createErrorResponse("Request is too large (max 5MB).", "PAYLOAD_TOO_LARGE"));
+      return;
     }
     if (err instanceof SyntaxError && "body" in err) {
-      return res.status(400).json({ error: "Invalid JSON payload." });
+      res.status(400).json(createErrorResponse("Invalid request format. Please check your input.", "INVALID_JSON"));
+      return;
     }
-    console.error("Unhandled server error:", e?.message ?? String(err));
-    res.status(500).json({ error: "Internal server error." });
+    sendSafeServerError(
+      res,
+      "global",
+      err,
+      "Something went wrong on our end. Please try again."
+    );
   });
 
   const server = app.listen(PORT, () => {
-    console.log(`Server listening on http://localhost:${PORT}`);
+    logInfo(`Server listening on http://localhost:${PORT}`);
+    if (isProduction) {
+      console.log(`Server started on port ${PORT}`);
+    }
   });
 
   // Graceful shutdown for Render restarts & deploys
   const shutdown = (signal: string) => {
     console.log(`\nReceived ${signal}, shutting down gracefully...`);
+    stopRateLimitCleanup();
     server.close(() => {
       void closePool().catch(() => undefined).finally(() => {
         process.exit(0);

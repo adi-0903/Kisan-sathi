@@ -38,11 +38,7 @@ function triggerAuthListeners() {
 }
 
 function getAuthHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
-  const headers: Record<string, string> = { ...extraHeaders };
-  if (mockCurrentUser && mockCurrentUser.uid) {
-    headers['x-session-uid'] = mockCurrentUser.uid;
-  }
-  return headers;
+  return { ...extraHeaders };
 }
 
 const getFakePassword = (pin: string) => `${pin}000000`.substring(0, 6);
@@ -60,6 +56,7 @@ export const authClient = {
     try {
       const res = await fetch('/api/auth/verify-pin', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone, pin: pinCodeFakePassword })
       });
@@ -215,6 +212,17 @@ function triggerLocalListeners(collectionName: string) {
   });
 }
 
+async function parseApiError(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = (await res.json()) as { error?: unknown; referenceId?: unknown };
+    const msg = typeof data.error === 'string' && data.error.trim() ? data.error.trim() : fallback;
+    const ref = typeof data.referenceId === 'string' && data.referenceId.trim() ? ` (Ref: ${data.referenceId.trim()})` : '';
+    return `${msg}${ref}`;
+  } catch {
+    return fallback;
+  }
+}
+
 export const dbClient = {
   add: async (collectionName: string, data: DbDoc) => {
     const newId = createSecureId();
@@ -229,19 +237,16 @@ export const dbClient = {
     try {
       const res = await fetch('/api/db/add', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ collection: collectionName, data: docData })
       });
       if (!res.ok) {
-        const text = await res.text();
-        let msg = text;
-        try { msg = (JSON.parse(text) as { error?: string })?.error || text; } catch {}
-        throw new Error(msg || "Failed to save data");
+        throw new Error(await parseApiError(res, "Could not save this item. Please try again."));
       }
     } catch (e: unknown) {
-      const errMsg = e instanceof Error ? e.message : String(e);
-      console.error("Neon DB add failed:", errMsg);
-      throw new Error(errMsg || "Failed to save data directly to PostgreSQL");
+      const errMsg = e instanceof Error ? e.message : "Could not save this item. Please try again.";
+      throw new Error(errMsg);
     }
 
     // Update in-memory cache for immediate UI responsiveness
@@ -260,19 +265,16 @@ export const dbClient = {
     try {
       const res = await fetch('/api/db/set', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ collection: collectionName, docId: docId, data: docData })
       });
       if (!res.ok) {
-        const text = await res.text();
-        let msg = text;
-        try { msg = (JSON.parse(text) as { error?: string })?.error || text; } catch {}
-        throw new Error(msg || "Failed to save data");
+        throw new Error(await parseApiError(res, "Could not save your changes. Please try again."));
       }
     } catch (e: unknown) {
-      const errMsg = e instanceof Error ? e.message : String(e);
-      console.error("Neon DB set failed:", errMsg);
-      throw new Error(errMsg || "Failed to save data directly to PostgreSQL");
+      const errMsg = e instanceof Error ? e.message : "Could not save your changes. Please try again.";
+      throw new Error(errMsg);
     }
 
     // Update in-memory cache for immediate UI responsiveness
@@ -291,6 +293,7 @@ export const dbClient = {
     try {
       const res = await fetch('/api/db/query/get', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ collection: collectionName, docId }),
       });
@@ -301,7 +304,7 @@ export const dbClient = {
         };
       }
       if (!res.ok) {
-        throw new Error(await res.text());
+        throw new Error(await parseApiError(res, "Could not load this record. Please try again."));
       }
       const data = (await res.json()) as DbDoc;
       
@@ -330,19 +333,16 @@ export const dbClient = {
     try {
       const res = await fetch('/api/db/update', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ collection: collectionName, docId: docId, data })
       });
       if (!res.ok) {
-        const text = await res.text();
-        let msg = text;
-        try { msg = (JSON.parse(text) as { error?: string })?.error || text; } catch {}
-        throw new Error(msg || "Failed to update data");
+        throw new Error(await parseApiError(res, "Could not update this item. Please try again."));
       }
     } catch (e: unknown) {
-      const errMsg = e instanceof Error ? e.message : String(e);
-      console.error("Neon DB update failed:", errMsg);
-      throw new Error(errMsg || "Failed to update data directly in PostgreSQL");
+      const errMsg = e instanceof Error ? e.message : "Could not update this item. Please try again.";
+      throw new Error(errMsg);
     }
 
     // Update in-memory cache
@@ -360,16 +360,16 @@ export const dbClient = {
     try {
       const res = await fetch('/api/db/delete', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ collection: collectionName, docId: docId })
       });
       if (!res.ok) {
-        throw new Error(await res.text());
+        throw new Error(await parseApiError(res, "Could not delete this item. Please try again."));
       }
     } catch (e: unknown) {
-      const errMsg = e instanceof Error ? e.message : String(e);
-      console.error("Neon DB delete failed:", errMsg);
-      throw new Error(errMsg || "Failed to delete data directly from PostgreSQL");
+      const errMsg = e instanceof Error ? e.message : "Could not delete this item. Please try again.";
+      throw new Error(errMsg);
     }
 
     // Update in-memory cache
@@ -412,6 +412,7 @@ export const dbClient = {
       try {
         const res = await fetch('/api/db/query/list', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ collection: collectionName }),
         });

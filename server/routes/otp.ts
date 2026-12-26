@@ -1,42 +1,27 @@
 import { Router } from "express";
 import crypto from "crypto";
-import rateLimit from "express-rate-limit";
 import { db } from "../../src/db/index.js";
 import { findUserConflict } from "../utils/users";
 import { asyncHandler, escapeHtml, safeExternalFetch } from "../utils/security";
+import { createErrorResponse, sendSafeServerError } from "../utils/errors";
+import { generateErrorId, logServerError } from "../utils/logger";
+import { otpSendLimiters, otpVerifyLimiters, publicConfigLimiters } from "../middleware/rateLimiter";
+import { validateBody, validateQuery } from "../middleware/validate";
+import {
+  emptyQuerySchema,
+  otpSendBodySchema,
+  otpVerifyBodySchema,
+  verifyFirebaseTokenBodySchema,
+} from "../validation/schemas";
 
 const router = Router();
 
-const otpMemoryStore = new Map<string, { code: string; expiresAt: number; attempts: number }>();
-
-const MAX_VERIFY_ATTEMPTS = 5;
-const OTP_TTL_MS = 5 * 60 * 1000;
-
-const otpSendLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 8,
-  standardHeaders: true,
-  legacyHeaders: false,
-  validate: {
-    trustProxy: false,
-    xForwardedForHeader: false,
-    forwardedHeader: false,
-  },
-  message: { error: "Too many OTP requests. Please wait a minute and try again." },
-});
-
-const otpVerifyLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 12,
-  standardHeaders: true,
-  legacyHeaders: false,
-  validate: {
-    trustProxy: false,
-    xForwardedForHeader: false,
-    forwardedHeader: false,
-  },
-  message: { error: "Too many verification attempts. Please wait a minute." },
-});
+import {
+  cleanupExpiredOtps,
+  deleteOtpCode,
+  storeOtpCode,
+  verifyStoredOtpCode,
+} from "../utils/otpStore";
 
 function sanitizeEmail(email: string): string {
   return String(email || "").trim().toLowerCase();
@@ -64,14 +49,7 @@ function normalizePhone(rawPhone: string): string {
   return digits ? `+${digits}` : "";
 }
 
-function cleanupExpiredOtps() {
-  const now = Date.now();
-  for (const [key, entry] of otpMemoryStore.entries()) {
-    if (entry.expiresAt < now) {
-      otpMemoryStore.delete(key);
-    }
-  }
-}
+// (otp expiry cleanup moved to shared utils/otpStore.ts)
 
 function getFirebaseWebConfig() {
   const apiKey = (process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || "").trim();
@@ -117,7 +95,7 @@ function getPhoneOtpMode(): "sandbox" | "firebase" {
 }
 
 // Public OTP mode & config endpoint so switching sandbox <-> firebase requires only an env change
-router.get("/config", (_req, res) => {
+router.get("/config", ...publicConfigLimiters, validateQuery(emptyQuerySchema), (_req, res) => {
   const phoneMode = getPhoneOtpMode();
   const firebaseConfig = phoneMode === "firebase" ? getFirebaseWebConfig() : null;
   return res.json({
@@ -129,20 +107,21 @@ router.get("/config", (_req, res) => {
 
 // Public Firebase Web config so Render env vars work without a Vite rebuild.
 // Note: Firebase Web API keys are public client identifiers, not server secrets.
-router.get("/firebase-config", (_req, res) => {
+router.get("/firebase-config", ...publicConfigLimiters, validateQuery(emptyQuerySchema), (_req, res) => {
   const config = getFirebaseWebConfig();
   if (!config) {
-    return res.status(503).json({
-      configured: false,
-      error:
-        "Firebase Phone Auth is not configured. Set FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, and FIREBASE_APP_ID.",
-    });
+    return res.status(503).json(
+      createErrorResponse(
+        "Phone verification service is temporarily unavailable.",
+        "SERVICE_UNAVAILABLE"
+      )
+    );
   }
   return res.json({ configured: true, config });
 });
 
 // Verify a Firebase Phone Auth ID token via Identity Toolkit REST API
-router.post("/verify-firebase-token", otpVerifyLimiter, (req, res) => {
+router.post("/verify-firebase-token", ...otpVerifyLimiters, validateBody(verifyFirebaseTokenBodySchema), (req, res) => {
   void (async () => {
     try {
       const { idToken, phone } = req.body ?? {};
@@ -170,9 +149,10 @@ router.post("/verify-firebase-token", otpVerifyLimiter, (req, res) => {
         error?: { message?: string };
       };
       if (!lookupRes.ok || !Array.isArray(lookupData.users) || lookupData.users.length === 0) {
-        return res.status(401).json({
-          error: lookupData.error?.message || "Invalid or expired Firebase phone verification.",
-        });
+        logServerError(generateErrorId(), "otp.verifyFirebaseToken", lookupData.error?.message || `HTTP ${lookupRes.status}`);
+        return res.status(401).json(
+          createErrorResponse("Phone verification failed or expired. Please request a new code.", "UNAUTHORIZED")
+        );
       }
 
       const user = lookupData.users[0];
@@ -195,9 +175,12 @@ router.post("/verify-firebase-token", otpVerifyLimiter, (req, res) => {
         message: "Phone verified successfully!",
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error("Error in /api/otp/verify-firebase-token:", msg);
-      return res.status(500).json({ error: "Failed to verify Firebase phone token." });
+      return sendSafeServerError(
+        res,
+        "otp.verifyFirebaseToken",
+        err,
+        "Could not verify your phone number right now. Please try again."
+      );
     }
   })();
 });
@@ -263,15 +246,15 @@ async function sendBrevoEmailOtp(
 
     const errData = (await response.json().catch(() => ({}))) as { message?: string };
     const message = errData.message || `Brevo HTTP ${response.status}`;
-    console.error(`Brevo Email Error: ${response.status} - ${message}`);
-    return { success: false, error: message };
+    logServerError(generateErrorId(), "otp.brevoSend", `${response.status} - ${message}`);
+    return { success: false, error: "Email delivery service is temporarily unavailable." };
   } catch (err: unknown) {
-    console.error("Error calling Brevo API:", err);
-    return { success: false, error: err instanceof Error ? err.message : String(err) };
+    logServerError(generateErrorId(), "otp.brevoSend", err);
+    return { success: false, error: "Email delivery service is temporarily unavailable." };
   }
 }
 
-router.post("/send", otpSendLimiter, asyncHandler(async (req, res) => {
+router.post("/send", ...otpSendLimiters, validateBody(otpSendBodySchema), asyncHandler(async (req, res) => {
   try {
     const { email, phone, name, channel } = req.body ?? {};
     cleanupExpiredOtps();
@@ -300,8 +283,7 @@ router.post("/send", otpSendLimiter, asyncHandler(async (req, res) => {
       }
 
       const otpCode = crypto.randomInt(100000, 1000000).toString();
-      const expiresAt = Date.now() + OTP_TTL_MS;
-      otpMemoryStore.set(`sms:${normalizedPhone}`, { code: otpCode, expiresAt, attempts: 0 });
+      storeOtpCode(`sms:${normalizedPhone}`, otpCode);
 
       return res.json({
         success: true,
@@ -322,7 +304,7 @@ router.post("/send", otpSendLimiter, asyncHandler(async (req, res) => {
     }
 
     // Prevent sending signup OTP for an email that is already registered
-    if (req.body?.purpose !== "reset") {
+    if (req.body?.purpose !== "reset" && req.body?.purpose !== "login") {
       const conflict = await findUserConflict(db, { email: cleanedEmail });
       if (conflict.emailConflict) {
         return res.status(409).json({
@@ -333,9 +315,8 @@ router.post("/send", otpSendLimiter, asyncHandler(async (req, res) => {
     }
 
     const otpCode = crypto.randomInt(100000, 1000000).toString();
-    const expiresAt = Date.now() + OTP_TTL_MS;
     const key = `email:${cleanedEmail}`;
-    otpMemoryStore.set(key, { code: otpCode, expiresAt, attempts: 0 });
+    storeOtpCode(key, otpCode);
 
     if (process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL) {
       const result = await sendBrevoEmailOtp(
@@ -351,23 +332,22 @@ router.post("/send", otpSendLimiter, asyncHandler(async (req, res) => {
           message: "Verification code sent to your email!",
         });
       }
-      otpMemoryStore.delete(key);
-      return res.status(502).json({
-        error: `Failed to send verification email: ${result.error || "Unknown email error."}`,
-      });
+      deleteOtpCode(key);
+      return res.status(502).json(
+        createErrorResponse("Could not send the verification email right now. Please try again shortly.", "BAD_GATEWAY")
+      );
     }
 
-    otpMemoryStore.delete(key);
-    return res.status(503).json({
-      error: "Email OTP service is not configured. Set BREVO_API_KEY and BREVO_SENDER_EMAIL.",
-    });
+    deleteOtpCode(key);
+    return res.status(503).json(
+      createErrorResponse("Email verification service is temporarily unavailable.", "SERVICE_UNAVAILABLE")
+    );
   } catch (err: unknown) {
-    console.error("Error in /api/otp/send:", err);
-    res.status(500).json({ error: "Failed to send verification code." });
+    return sendSafeServerError(res, "otp.send", err, "Could not send verification code. Please try again.");
   }
 }));
 
-router.post("/verify", otpVerifyLimiter, asyncHandler(async (req, res) => {
+router.post("/verify", ...otpVerifyLimiters, validateBody(otpVerifyBodySchema), asyncHandler(async (req, res) => {
   try {
     const { email, phone, code, channel } = req.body ?? {};
     const submitted = String(code || "").trim();
@@ -381,32 +361,16 @@ router.post("/verify", otpVerifyLimiter, asyncHandler(async (req, res) => {
         return res.status(400).json({ error: "Phone number and verification code are required" });
       }
       const key = `sms:${normalizedPhone}`;
-      const stored = otpMemoryStore.get(key);
-      if (!stored) {
-        return res.status(400).json({ error: "No SMS OTP requested or it expired. Please tap Resend." });
+      const checked = verifyStoredOtpCode(key, submitted);
+      if (checked.ok === false) {
+        return res.status(checked.status).json(createErrorResponse(checked.error, checked.status === 429 ? "TOO_MANY_REQUESTS" : "INVALID_OTP"));
       }
-      if (stored.expiresAt < Date.now()) {
-        otpMemoryStore.delete(key);
-        return res.status(400).json({ error: "SMS verification code expired. Please request a new one." });
-      }
-      stored.attempts += 1;
-      if (stored.attempts > MAX_VERIFY_ATTEMPTS) {
-        otpMemoryStore.delete(key);
-        return res.status(429).json({ error: "Too many incorrect attempts. Please request a new OTP." });
-      }
-      const isMatch =
-        submitted.length === stored.code.length &&
-        crypto.timingSafeEqual(Buffer.from(submitted), Buffer.from(stored.code));
-      if (isMatch) {
-        otpMemoryStore.delete(key);
-        return res.json({
-          success: true,
-          mode: "sandbox",
-          channel: "sms",
-          message: "Phone verified (sandbox mode)!",
-        });
-      }
-      return res.status(400).json({ error: "Incorrect SMS verification code. Please check and try again." });
+      return res.json({
+        success: true,
+        mode: "sandbox",
+        channel: "sms",
+        message: "Phone verified (sandbox mode)!",
+      });
     }
 
     if (!email || !code) {
@@ -414,48 +378,18 @@ router.post("/verify", otpVerifyLimiter, asyncHandler(async (req, res) => {
     }
 
     const key = `email:${sanitizeEmail(String(email))}`;
-    const stored = otpMemoryStore.get(key);
-
-    if (!stored) {
-      return res
-        .status(400)
-        .json({ error: "No code has been requested or it has expired. Please try again." });
+    const checked = verifyStoredOtpCode(key, submitted);
+    if (checked.ok === false) {
+      return res.status(checked.status).json(createErrorResponse(checked.error, checked.status === 429 ? "TOO_MANY_REQUESTS" : "INVALID_OTP"));
     }
 
-    if (stored.expiresAt < Date.now()) {
-      otpMemoryStore.delete(key);
-      return res
-        .status(400)
-        .json({ error: "Verification code has expired. Please request a new one." });
-    }
-
-    stored.attempts += 1;
-    if (stored.attempts > MAX_VERIFY_ATTEMPTS) {
-      otpMemoryStore.delete(key);
-      return res
-        .status(429)
-        .json({ error: "Too many incorrect attempts. Please request a new OTP." });
-    }
-
-    const isMatch =
-      submitted.length === stored.code.length &&
-      crypto.timingSafeEqual(Buffer.from(submitted), Buffer.from(stored.code));
-
-    if (isMatch) {
-      otpMemoryStore.delete(key);
-      return res.json({
-        success: true,
-        channel: "email",
-        message: "Email verified successfully!",
-      });
-    }
-
-    return res
-      .status(400)
-      .json({ error: "Incorrect email verification code. Please check and try again." });
+    return res.json({
+      success: true,
+      channel: "email",
+      message: "Email verified successfully!",
+    });
   } catch (err: unknown) {
-    console.error("Error in /api/otp/verify:", err);
-    res.status(500).json({ error: "Failed to verify code." });
+    return sendSafeServerError(res, "otp.verify", err, "Could not verify the code right now. Please try again.");
   }
 }));
 

@@ -199,6 +199,30 @@ export async function findUserByPhone(
 /**
  * Maps a PostgreSQL unique violation (23505) on user indexes to a clear 409 response.
  */
+export async function findUserByEmail(
+  executor: DbLike,
+  rawEmail: string
+): Promise<{ docId: string; data: Record<string, unknown> } | null> {
+  const emailKey = normalizeEmailKey(rawEmail);
+  if (!emailKey) return null;
+  const res = await executor.execute(sql`
+    SELECT doc_id, data
+    FROM app_data
+    WHERE collection = 'users'
+      AND lower(btrim(COALESCE((data::jsonb)->>'email', ''))) = ${emailKey}
+    LIMIT 1
+  `);
+  const matched = res?.rows?.[0] as { doc_id?: string; data?: string } | undefined;
+  if (matched?.doc_id && typeof matched.data === "string") {
+    try {
+      return { docId: matched.doc_id, data: JSON.parse(matched.data) as Record<string, unknown> };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export function mapUserUniqueViolation(err: unknown): { field: "phone" | "email"; error: string } {
   const e = err as { constraint?: string; cause?: { constraint?: string } } | null;
   const constraint = String(e?.constraint ?? e?.cause?.constraint ?? "").toLowerCase();

@@ -8,6 +8,7 @@ import { useAuth } from '../lib/AuthContext';
 import { motion, AnimatePresence } from 'motion/react';
 import { PremiumModal } from '../components/PremiumModal';
 import { LaserScanOverlay, Tilt3DCard } from '../components/Motion3D';
+import { verifyImageFile } from '../lib/imageUtils';
 
 interface DiagnosisResult {
   crop?: string;
@@ -16,9 +17,6 @@ interface DiagnosisResult {
   treatment?: string;
   prevention?: string;
 }
-
-const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 export function DiseaseDetectorScreen() {
   const { t, i18n } = useTranslation();
@@ -37,24 +35,23 @@ export function DiseaseDetectorScreen() {
     if (!file) return;
 
     setError(null);
-    if (!ALLOWED_TYPES.has(file.type)) {
-      setError('Please choose a JPEG, PNG, or WebP image.');
-      return;
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setError('Image must be smaller than 4 MB.');
-      return;
-    }
+    void (async () => {
+      const checked = await verifyImageFile(file);
+      if (!checked.ok) {
+        setError(checked.error || 'Invalid image file.');
+        return;
+      }
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setImage(reader.result as string);
-      setResult(null);
-    };
-    reader.onerror = () => {
-      setError('Could not read the selected image. Please try another file.');
-    };
-    reader.readAsDataURL(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setImage(reader.result as string);
+        setResult(null);
+      };
+      reader.onerror = () => {
+        setError('Could not read the selected image. Please try another file.');
+      };
+      reader.readAsDataURL(file);
+    })();
   };
 
   const handleAnalyze = async () => {

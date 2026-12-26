@@ -2,8 +2,11 @@ import { Router } from "express";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { db } from "../../src/db/index.js";
 import { ordersTable, productsTable } from "../../src/db/schema.js";
-import { dataLimiter } from "../middleware/rateLimiter";
-import { createErrorResponse } from "../utils/errors";
+import { checkoutLimiters } from "../middleware/rateLimiter";
+import { requireVerifiedSession, type AuthenticatedRequest } from "../middleware/auth";
+import { validateBody } from "../middleware/validate";
+import { checkoutBodySchema } from "../validation/schemas";
+import { createErrorResponse, sendSafeServerError } from "../utils/errors";
 import { asyncHandler, createSecureId } from "../utils/security";
 
 const router = Router();
@@ -23,13 +26,13 @@ class CheckoutError extends Error {
   }
 }
 
-router.post("/checkout", dataLimiter, asyncHandler(async (req, res) => {
+router.post("/checkout", requireVerifiedSession, ...checkoutLimiters, validateBody(checkoutBodySchema), asyncHandler(async (req, res) => {
   try {
-    const sessionUid = req.header("x-session-uid")?.trim();
+    const sessionUid = (req as AuthenticatedRequest).auth?.uid;
     if (!sessionUid) {
       return res
         .status(401)
-        .json(createErrorResponse("Authentication required to place an order.", "UNAUTHORIZED"));
+        .json(createErrorResponse("Please sign in to place an order.", "UNAUTHORIZED"));
     }
 
     const { items, deliveryAddress, buyerPhone, buyerName } = req.body ?? {};
@@ -178,10 +181,12 @@ router.post("/checkout", dataLimiter, asyncHandler(async (req, res) => {
     if (err instanceof CheckoutError) {
       return res.status(err.status).json(createErrorResponse(err.message, err.code));
     }
-    console.error("Error in /api/shop/checkout:", err);
-    res
-      .status(500)
-      .json(createErrorResponse("Failed to place order. Please try again.", "INTERNAL_SERVER_ERROR"));
+    sendSafeServerError(
+      res,
+      "shop.checkout",
+      err,
+      "Could not place your order right now. Please try again."
+    );
   }
 }));
 

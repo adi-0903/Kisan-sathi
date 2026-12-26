@@ -1,7 +1,16 @@
 import { Router } from "express";
-import { dataLimiter } from "../middleware/rateLimiter";
+import { locationLookupLimiters, locationStaticLimiters, pincodeLimiters } from "../middleware/rateLimiter";
+import { validateQuery } from "../middleware/validate";
+import {
+  citiesTehsilsQuerySchema,
+  districtsQuerySchema,
+  emptyQuerySchema,
+  lookupPincodeQuerySchema,
+  pincodesQuerySchema,
+} from "../validation/schemas";
 import { getFallbackDistricts, getFallbackTehsils, getFallbackPincodes, STATES_OF_INDIA } from "../services/fallbacks";
 import { asyncHandler, safeExternalFetch } from "../utils/security";
+import { generateErrorId, logServerError, logWarn } from "../utils/logger";
 
 const router = Router();
 
@@ -47,11 +56,11 @@ function toTitleCase(str: string): string {
   return str.toLowerCase().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 }
 
-router.get("/states", dataLimiter, (req, res) => {
+router.get("/states", ...locationStaticLimiters, validateQuery(emptyQuerySchema), (req, res) => {
   res.json(STATES_OF_INDIA);
 });
 
-router.get("/districts", dataLimiter, asyncHandler(async (req, res) => {
+router.get("/districts", ...locationLookupLimiters, validateQuery(districtsQuerySchema), asyncHandler(async (req, res) => {
   const { state } = req.query;
   if (!state || typeof state !== "string") {
     return res.status(400).json({ error: "State parameter is required" });
@@ -82,12 +91,12 @@ router.get("/districts", dataLimiter, asyncHandler(async (req, res) => {
     }
     return res.json(getFallbackDistricts(state));
   } catch (err) {
-    console.error("data.gov.in districts fetch failed, using fallback:", err);
+    logServerError(generateErrorId(), "locations.districts", err);
     return res.json(getFallbackDistricts(state));
   }
 }));
 
-router.get("/cities-tehsils", dataLimiter, asyncHandler(async (req, res) => {
+router.get("/cities-tehsils", ...locationLookupLimiters, validateQuery(citiesTehsilsQuerySchema), asyncHandler(async (req, res) => {
   const { state, district } = req.query;
   if (!state || typeof state !== "string") {
     return res.status(400).json({ error: "State parameter is required" });
@@ -122,12 +131,12 @@ router.get("/cities-tehsils", dataLimiter, asyncHandler(async (req, res) => {
     }
     return res.json(getFallbackTehsils(state, typeof district === "string" ? district : undefined));
   } catch (err) {
-    console.error("data.gov.in tehsils fetch failed, using fallback:", err);
+    logServerError(generateErrorId(), "locations.tehsils", err);
     return res.json(getFallbackTehsils(state, typeof district === "string" ? district : undefined));
   }
 }));
 
-router.get("/pincodes", dataLimiter, asyncHandler(async (req, res) => {
+router.get("/pincodes", ...locationLookupLimiters, validateQuery(pincodesQuerySchema), asyncHandler(async (req, res) => {
   const { state, district, city } = req.query;
   if (!state || !city || typeof state !== "string" || typeof city !== "string") {
     return res.status(400).json({ error: "State and city parameters are required" });
@@ -162,7 +171,7 @@ router.get("/pincodes", dataLimiter, asyncHandler(async (req, res) => {
     }
     return res.json(getFallbackPincodes(state, city));
   } catch (err) {
-    console.error("data.gov.in pincodes fetch failed, using fallback:", err);
+    logServerError(generateErrorId(), "locations.pincodes", err);
     return res.json(getFallbackPincodes(state, city));
   }
 }));
@@ -182,7 +191,7 @@ async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutM
   }
 }
 
-router.get("/lookup-pincode", dataLimiter, asyncHandler(async (req, res) => {
+router.get("/lookup-pincode", ...pincodeLimiters, validateQuery(lookupPincodeQuerySchema), asyncHandler(async (req, res) => {
   const raw = typeof req.query.pincode === "string" ? req.query.pincode.replace(/\D/g, "") : "";
   if (raw.length !== 6) {
     return res.status(400).json({ error: "A valid 6-digit Pincode is required" });
@@ -216,7 +225,7 @@ router.get("/lookup-pincode", dataLimiter, asyncHandler(async (req, res) => {
     }
   } catch (err: unknown) {
     const errName = err instanceof Error ? err.name : "ERR";
-    console.warn(`[pincode] postalpincode.in unavailable for ${raw} (${errName}), using fallback.`);
+    logWarn("locations.pincode", `postalpincode.in unavailable (${errName}), using fallback.`);
   }
 
   // 2. OpenStreetMap Nominatim (works reliably from cloud hosts like Render; returns state, district, tehsil)
@@ -256,7 +265,7 @@ router.get("/lookup-pincode", dataLimiter, asyncHandler(async (req, res) => {
       }
     } catch (err: unknown) {
       const errName = err instanceof Error ? err.name : "ERR";
-      console.warn(`[pincode] Nominatim unavailable for ${raw} (${errName}), trying OpenWeather.`);
+      logWarn("locations.pincode", `Nominatim unavailable (${errName}), trying OpenWeather.`);
     }
   }
 
@@ -301,7 +310,7 @@ router.get("/lookup-pincode", dataLimiter, asyncHandler(async (req, res) => {
       }
     } catch (err: unknown) {
       const errName = err instanceof Error ? err.name : "ERR";
-      console.warn(`[pincode] OpenWeather zip lookup failed for ${raw} (${errName}).`);
+      logWarn("locations.pincode", `OpenWeather zip lookup failed (${errName}).`);
     }
   }
 

@@ -31,10 +31,8 @@ export function useSyncState<T>(key: string, initialValue: T): [T, (val: T) => v
       const docId = `${user.uid}_${key}`;
       fetch('/api/db/query/get', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-session-uid': user.uid,
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ collection: 'sync_state', docId }),
       })
       .then(res => {
@@ -68,10 +66,8 @@ export function useSyncState<T>(key: string, initialValue: T): [T, (val: T) => v
       const docId = `${user.uid}_${key}`;
       fetch('/api/db/set', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-session-uid': user.uid
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           collection: 'sync_state',
           docId,
@@ -95,10 +91,8 @@ export function useGlobalSyncState<T>(key: string, initialValue: T): [T, (val: T
     if (user) {
       fetch('/api/db/query/aggregate', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-session-uid': user.uid,
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ keySuffix: key }),
       })
       .then(res => {

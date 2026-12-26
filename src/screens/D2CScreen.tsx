@@ -20,6 +20,7 @@ export function D2CScreen() {
   const [finances, setFinances] = useSyncState<FinanceEntry[]>('ks_finances', []);
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [editingProduct, setEditingProduct] = useState<ProductRecord | null>(null);
   const [newProduct, setNewProduct] = useState<Partial<ProductRecord>>({
     name: '',
@@ -88,8 +89,7 @@ export function D2CScreen() {
         status: 'Listed'
       });
     } catch (e) {
-      console.error(e);
-      alert("Error saving product");
+      setNotice({ text: e instanceof Error ? e.message : 'Could not save this product. Please try again.', isError: true });
     }
   };
 
@@ -111,8 +111,7 @@ export function D2CScreen() {
       try {
         await dbClient.delete('products', id);
       } catch (e) {
-        console.error(e);
-        alert("Error deleting product");
+        setNotice({ text: e instanceof Error ? e.message : 'Could not delete this product. Please try again.', isError: true });
       }
     }
   };
@@ -123,8 +122,7 @@ export function D2CScreen() {
         status: p.status === 'Listed' ? 'Out of Stock' : 'Listed'
       });
     } catch (e) {
-      console.error(e);
-      alert("Error updating product status");
+      setNotice({ text: e instanceof Error ? e.message : 'Could not update product status. Please try again.', isError: true });
     }
   };
 
@@ -154,10 +152,9 @@ export function D2CScreen() {
         date: new Date().toISOString().split('T')[0]
       };
       setFinances([newEntry, ...finances].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-      alert("Payment marked as done and recorded in Finance.");
+      setNotice({ text: 'Payment marked as done and recorded in Finance.' });
     } catch (e) {
-      console.error(e);
-      alert("Error updating payment status");
+      setNotice({ text: e instanceof Error ? e.message : 'Could not update payment status. Please try again.', isError: true });
     }
   };
 
@@ -210,6 +207,26 @@ export function D2CScreen() {
       </div>
 
       <main className="p-4 space-y-4">
+        {notice && (
+          <div
+            role={notice.isError ? 'alert' : 'status'}
+            className={`flex items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs font-semibold border ${
+              notice.isError
+                ? 'bg-red-50 dark:bg-red-950/40 text-[#BA1A1A] dark:text-red-300 border-red-200 dark:border-red-900/50'
+                : 'bg-emerald-50 dark:bg-emerald-950/40 text-[#005223] dark:text-[#8ED799] border-emerald-200 dark:border-emerald-900/50'
+            }`}
+          >
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              aria-label="Dismiss message"
+              onClick={() => { setNotice(null); }}
+              className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {activeTab === 'listings' && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3.5">
             <button

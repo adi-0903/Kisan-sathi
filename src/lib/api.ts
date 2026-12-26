@@ -1,6 +1,7 @@
 export const fetchChatResponse = async (prompt: string, language: string, role?: string) => {
   const res = await fetch("/api/chat", {
     method: "POST",
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ prompt, language, role })
   });
@@ -12,6 +13,7 @@ export const fetchChatResponse = async (prompt: string, language: string, role?:
 export const fetchVisionDiagnosis = async (imageBase64: string, language: string, role?: string) => {
   const res = await fetch("/api/vision", {
     method: "POST",
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ imageBase64, language, role })
   });
@@ -45,6 +47,7 @@ export const fetchWeather = async (queryOpts?: {
 export const fetchSprayRecommendation = async (forecastData: unknown) => {
   const res = await fetch("/api/weather/spray-recommendation", {
     method: "POST",
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ forecastData })
   });
@@ -73,7 +76,7 @@ export interface CheckoutRequestItem {
 }
 
 export const checkoutAgriShop = async (
-  sessionUid: string,
+  _sessionUid: string,
   payload: {
     items: CheckoutRequestItem[];
     deliveryAddress: string;
@@ -83,10 +86,8 @@ export const checkoutAgriShop = async (
 ) => {
   const res = await fetch("/api/shop/checkout", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-session-uid": sessionUid,
-    },
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
   const data = await res.json().catch(() => ({}));

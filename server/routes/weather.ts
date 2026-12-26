@@ -1,6 +1,10 @@
 import { Router } from "express";
-import { dataLimiter } from "../middleware/rateLimiter";
-import { createErrorResponse } from "../utils/errors";
+import { externalReadLimiters, sprayRecLimiters } from "../middleware/rateLimiter";
+import { requireVerifiedSession } from "../middleware/auth";
+import { validateBody, validateQuery } from "../middleware/validate";
+import { sprayRecBodySchema, weatherQuerySchema } from "../validation/schemas";
+import { createErrorResponse, sendSafeServerError } from "../utils/errors";
+import { logWarn } from "../utils/logger";
 import { isGeminiEnabled, initGemini } from "../services/ai";
 import { asyncHandler, safeExternalFetch } from "../utils/security";
 
@@ -96,13 +100,13 @@ async function resolveCoords(
   return { lat: "30.9010", lon: "75.8573", label: "Ludhiana, Punjab" };
 }
 
-router.get("/", dataLimiter, asyncHandler(async (req, res) => {
+router.get("/", ...externalReadLimiters, validateQuery(weatherQuerySchema), asyncHandler(async (req, res) => {
   try {
     const apiKey = process.env.OPENWEATHER_API_KEY;
     if (!apiKey) {
       res.status(503).json(
         createErrorResponse(
-          "Live weather service is not configured (missing OPENWEATHER_API_KEY).",
+          "Live weather service is temporarily unavailable. Please try again later.",
           "SERVICE_UNAVAILABLE"
         )
       );
@@ -136,7 +140,8 @@ router.get("/", dataLimiter, asyncHandler(async (req, res) => {
 
     if (!currentRes.ok || !forecastRes.ok) {
       const failed = !currentRes.ok ? currentRes : forecastRes;
-      res.status(failed.status).json(createErrorResponse(`Weather API Error: ${failed.statusText}`, "BAD_GATEWAY"));
+      logWarn("weather.upstream", `OpenWeather returned HTTP ${failed.status}`);
+      res.status(502).json(createErrorResponse("Weather data is temporarily unavailable. Please try again.", "BAD_GATEWAY"));
       return;
     }
 
@@ -215,8 +220,7 @@ router.get("/", dataLimiter, asyncHandler(async (req, res) => {
       forecast: dailyData,
     });
   } catch (error: unknown) {
-    console.error("Weather API Error:", error instanceof Error ? error.message : error);
-    res.status(500).json(createErrorResponse("Failed to fetch weather data.", "INTERNAL_SERVER_ERROR"));
+    sendSafeServerError(res, "weather.get", error, "Unable to load weather right now. Please try again.");
   }
 }));
 
@@ -224,7 +228,7 @@ const sprayRecCache = new Map<string, { payload: Record<string, unknown>; timest
 const SPRAY_CACHE_TTL_MS = 15 * 60 * 1000;
 const SPRAY_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
 
-router.post("/spray-recommendation", dataLimiter, asyncHandler(async (req, res) => {
+router.post("/spray-recommendation", requireVerifiedSession, ...sprayRecLimiters, validateBody(sprayRecBodySchema), asyncHandler(async (req, res) => {
   try {
     const { forecastData } = req.body;
     const firstDay = Array.isArray(forecastData) && forecastData.length > 0 ? forecastData[0] : null;
@@ -262,7 +266,7 @@ Respond in JSON format: { "recommendation": "Spray Now / Wait", "reasoning": "Si
         } catch (geminiError: unknown) {
           const errObj = geminiError as { status?: unknown; code?: unknown } | null;
           const status = errObj?.status ?? errObj?.code ?? "ERR";
-          console.warn(`[spray-rec] ${model} unavailable (${String(status)}), trying fallback.`);
+          logWarn("weather.sprayRec", `${model} unavailable (${String(status)}), trying fallback.`);
         }
       }
     }
@@ -295,8 +299,7 @@ Respond in JSON format: { "recommendation": "Spray Now / Wait", "reasoning": "Si
     sprayRecCache.set(cacheKey, { payload: rulePayload, timestamp: Date.now() });
     res.json(rulePayload);
   } catch (error: unknown) {
-    console.error("Spray recommendation exception:", error instanceof Error ? error.message : error);
-    res.status(500).json(createErrorResponse("Failed to generate recommendation", "INTERNAL_SERVER_ERROR"));
+    sendSafeServerError(res, "weather.sprayRec", error, "Unable to generate a spray advisory right now. Please try again.");
   }
 }));
 

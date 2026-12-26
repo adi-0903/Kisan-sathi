@@ -206,6 +206,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     const res = await fetch('/api/auth/register', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: data.name,
@@ -269,6 +270,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const logout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch {
+      // ignore network error on logout
+    }
     try {
       await authClient.signOut();
     } catch (e) {

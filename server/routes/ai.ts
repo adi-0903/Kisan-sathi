@@ -1,8 +1,12 @@
 import { Router } from "express";
-import { aiLimiter } from "../middleware/rateLimiter";
-import { createErrorResponse } from "../utils/errors";
+import { aiChatLimiters, aiVisionLimiters } from "../middleware/rateLimiter";
+import { requireVerifiedSession } from "../middleware/auth";
+import { validateBody } from "../middleware/validate";
+import { chatBodySchema, visionBodySchema } from "../validation/schemas";
+import { createErrorResponse, sendSafeServerError } from "../utils/errors";
 import { isGeminiEnabled, initGemini } from "../services/ai";
 import { asyncHandler } from "../utils/security";
+import { validateBase64Image } from "../utils/fileSecurity";
 
 const router = Router();
 
@@ -16,7 +20,7 @@ const LANG_MAP = new Map<string, string>([
 ]);
 
 // Chat API
-router.post("/chat", aiLimiter, asyncHandler(async (req, res) => {
+router.post("/chat", requireVerifiedSession, ...aiChatLimiters, validateBody(chatBodySchema), asyncHandler(async (req, res) => {
   try {
     let { prompt, language, role } = req.body;
     
@@ -56,7 +60,7 @@ router.post("/chat", aiLimiter, asyncHandler(async (req, res) => {
     let aiText = "";
     if (!isGeminiEnabled()) {
       res.status(503).json(
-        createErrorResponse("Live AI service is not configured (missing GEMINI_API_KEY).", "SERVICE_UNAVAILABLE")
+        createErrorResponse("The AI assistant is temporarily unavailable. Please try again later.", "SERVICE_UNAVAILABLE")
       );
       return;
     }
@@ -72,9 +76,12 @@ router.post("/chat", aiLimiter, asyncHandler(async (req, res) => {
       });
       aiText = response.text || "";
     } catch (geminiError: unknown) {
-      console.error("Gemini Chat Error:", geminiError);
-      res.status(502).json(
-        createErrorResponse("Live AI service is temporarily unavailable. Please try again.", "BAD_GATEWAY")
+      sendSafeServerError(
+        res,
+        "ai.chat.gemini",
+        geminiError,
+        "The AI assistant is temporarily unavailable. Please try again.",
+        502
       );
       return;
     }
@@ -82,13 +89,12 @@ router.post("/chat", aiLimiter, asyncHandler(async (req, res) => {
     res.json({ response: aiText, isLive: true });
 
   } catch (error: unknown) {
-    console.error("Chat API Error:", error instanceof Error ? error.message : error);
-    res.status(500).json(createErrorResponse("Failed to process chat request.", "INTERNAL_SERVER_ERROR"));
+    sendSafeServerError(res, "ai.chat", error, "Could not process your message. Please try again.");
   }
 }));
 
 // Vision API
-router.post("/vision", aiLimiter, asyncHandler(async (req, res) => {
+router.post("/vision", requireVerifiedSession, ...aiVisionLimiters, validateBody(visionBodySchema), asyncHandler(async (req, res) => {
   try {
     let { imageBase64, language, role } = req.body;
     
@@ -97,26 +103,12 @@ router.post("/vision", aiLimiter, asyncHandler(async (req, res) => {
       return;
     }
     
-    // Calculate byte size (roughly)
-    // Remove data:...;base64, prefix if present
-    const match = imageBase64.match(/^data:image\/(jpeg|png|webp);base64,(.*)$/);
-    let mimeType = "image/jpeg";
-    let base64Data = imageBase64;
-    
-    if (match) {
-      mimeType = `image/${match[1]}`;
-      base64Data = match[2];
-    } else if (imageBase64.includes("data:")) {
-      res.status(400).json(createErrorResponse("Invalid image. Only JPEG, PNG, WebP under 4MB are accepted.", "UNSUPPORTED_MEDIA_TYPE"));
+    const verified = validateBase64Image(imageBase64);
+    if (verified.ok === false) {
+      res.status(400).json(createErrorResponse(verified.error, "UNSUPPORTED_MEDIA_TYPE"));
       return;
     }
-
-    const paddingMatch = base64Data.match(/==?$/);
-    const byteLength = (base64Data.length * 3) / 4 - (paddingMatch ? paddingMatch[0].length : 0);
-    if (byteLength > 4 * 1024 * 1024) {
-      res.status(400).json(createErrorResponse("Invalid image. Only JPEG, PNG, WebP under 4MB are accepted.", "PAYLOAD_TOO_LARGE"));
-      return;
-    }
+    const { mimeType, base64Data } = verified;
     
     const resolvedLang = LANG_MAP.get(String(language || "")) || "English";
 
@@ -133,7 +125,7 @@ Respond in JSON format: { "crop": "name", "disease": "freshness status", "severi
     let parsed = {};
     if (!isGeminiEnabled()) {
       res.status(503).json(
-        createErrorResponse("Live Vision AI is not configured (missing GEMINI_API_KEY).", "SERVICE_UNAVAILABLE")
+        createErrorResponse("Image analysis is temporarily unavailable. Please try again later.", "SERVICE_UNAVAILABLE")
       );
       return;
     }
@@ -157,9 +149,12 @@ Respond in JSON format: { "crop": "name", "disease": "freshness status", "severi
       });
       parsed = JSON.parse(response.text || "{}");
     } catch (geminiError: unknown) {
-      console.error("Gemini Vision Error:", geminiError);
-      res.status(502).json(
-        createErrorResponse("Live Vision AI could not analyze this image right now. Please try again.", "BAD_GATEWAY")
+      sendSafeServerError(
+        res,
+        "ai.vision.gemini",
+        geminiError,
+        "Could not analyze this image right now. Please try again.",
+        502
       );
       return;
     }
@@ -167,8 +162,7 @@ Respond in JSON format: { "crop": "name", "disease": "freshness status", "severi
     res.json(parsed);
 
   } catch (error: unknown) {
-    console.error("Vision API Error:", error instanceof Error ? error.message : error);
-    res.status(500).json(createErrorResponse("Failed to process vision request.", "INTERNAL_SERVER_ERROR"));
+    sendSafeServerError(res, "ai.vision", error, "Could not process this image. Please try again.");
   }
 }));
 

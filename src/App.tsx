@@ -13,6 +13,7 @@ import { AuthProvider, useAuth } from "./lib/AuthContext";
 import { ThemeProvider } from "./lib/ThemeContext";
 import { useNotifications } from "./lib/useNotifications";
 import { SplashScreen } from './screens/SplashScreen';
+import { ErrorPage } from './screens/ErrorPage';
 import { syncLocalData as syncLocalDataToFirestore } from './lib/dbClient';
 
 // Route-level code splitting for faster startup on mobile networks
@@ -318,7 +319,7 @@ function InnerApp() {
             <Route path="/machinery" element={<PageWrapper><ProtectedFarmerRoute><MachineryScreen /></ProtectedFarmerRoute></PageWrapper>} />
             <Route path="/labor" element={<PageWrapper><ProtectedFarmerRoute><LaborScreen /></ProtectedFarmerRoute></PageWrapper>} />
             <Route path="/d2c" element={<PageWrapper><ProtectedFarmerRoute><D2CScreen /></ProtectedFarmerRoute></PageWrapper>} />
-            <Route path="*" element={<Navigate to="/" />} />
+            <Route path="*" element={<PageWrapper><ErrorPage mode="404" /></PageWrapper>} />
           </Routes>
         </AnimatePresence>
       </Suspense>

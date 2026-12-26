@@ -65,8 +65,9 @@ export function LoginScreen() {
     try {
       const response = await fetch('/api/otp/send', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanedEmail }),
+        body: JSON.stringify({ email: cleanedEmail, purpose: 'login' }),
       });
 
       if (!response.ok) {
@@ -110,63 +111,24 @@ export function LoginScreen() {
     setLoading(true);
     try {
       const cleanedEmail = email.trim().toLowerCase();
-      const response = await fetch('/api/otp/verify', {
+      const response = await fetch('/api/auth/otp-login', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: cleanedEmail, code: otp }),
       });
 
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.error || 'Incorrect code. Please try again.');
+      const loginData = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        error?: string;
+        user?: Record<string, unknown>;
+      };
+      if (!response.ok || !loginData.success || !loginData.user) {
+        throw new Error(loginData.error || 'Could not sign in with this verification code.');
       }
 
-      const verifyData = await response.json();
-      if (!verifyData.success) {
-        throw new Error('Incorrect code. Please try again.');
-      }
-
-      let userData: Record<string, unknown> | null = null;
-      let foundUser = false;
-
-      try {
-        const res = await fetch('/api/db/list?collection=users', {
-          headers: { 'x-session-uid': 'otp_lookup' },
-        });
-        if (res.ok) {
-          const users = (await res.json()) as Array<Record<string, unknown>>;
-          const matched = users.find(
-            (u) => Boolean(u.email) && String(u.email).trim().toLowerCase() === cleanedEmail
-          );
-          if (matched) {
-            userData = matched;
-            foundUser = true;
-          }
-        }
-      } catch (dbErr) {
-        console.warn('Database lookup failed:', dbErr);
-      }
-
-      if (!foundUser) {
-        const localUsersJson = localStorage.getItem('ks_db_users');
-        if (localUsersJson) {
-          const localUsers = JSON.parse(localUsersJson) as Array<Record<string, unknown>>;
-          const matched = localUsers.find(
-            (u) => Boolean(u.email) && String(u.email).trim().toLowerCase() === cleanedEmail
-          );
-          if (matched) {
-            userData = matched;
-            foundUser = true;
-          }
-        }
-      }
-
-      if (foundUser && userData) {
-        setSessionUser(userData as Parameters<typeof setSessionUser>[0]);
-        navigate('/');
-      } else {
-        throw new Error('No account found for this email address. Please create an account first!');
-      }
+      setSessionUser(loginData.user as Parameters<typeof setSessionUser>[0]);
+      navigate('/');
     } catch (err: unknown) {
       console.error('Login OTP Verification Error:', err);
       showError(err instanceof Error ? err.message : 'Invalid verification code. Please check and try again.');

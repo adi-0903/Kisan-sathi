@@ -1,10 +1,11 @@
 import { Router } from "express";
+import { eq } from "drizzle-orm";
 import { db } from "../../src/db/index.js";
 import { appData } from "../../src/db/schema.js";
 import { hashPin, verifyPin } from "../utils/hash";
-import { authLimiter, availabilityLimiter } from "../middleware/rateLimiter";
 import {
   acquireUserIdentityLock,
+  findUserByEmail,
   findUserByPhone,
   findUserConflict,
   formatCanonicalPhone,
@@ -15,11 +16,28 @@ import {
   normalizePhoneKey,
   stripSensitiveUserFields,
 } from "../utils/users";
+import {
+  availabilityLimiters,
+  loginLimiters,
+  otpVerifyLimiters,
+  registerLimiters,
+} from "../middleware/rateLimiter";
+import { clearSessionCookie, issueSessionCookie } from "../utils/session";
+import { verifyStoredOtpCode } from "../utils/otpStore";
+import { requireVerifiedSession, type AuthenticatedRequest } from "../middleware/auth";
+import { createErrorResponse, sendSafeServerError } from "../utils/errors";
+import { validateBody } from "../middleware/validate";
+import {
+  checkAvailabilityBodySchema,
+  otpLoginBodySchema,
+  registerBodySchema,
+  verifyPinBodySchema,
+} from "../validation/schemas";
 
 const router = Router();
 
 // Pre-check whether a phone number or email is already registered (called before sending OTP)
-router.post("/check-availability", availabilityLimiter, (req, res) => {
+router.post("/check-availability", ...availabilityLimiters, validateBody(checkAvailabilityBodySchema), (req, res) => {
   void (async () => {
     try {
       const { phone, email } = req.body ?? {};
@@ -51,15 +69,13 @@ router.post("/check-availability", availabilityLimiter, (req, res) => {
         emailTaken: false,
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error("Availability check error:", msg);
-      res.status(500).json({ error: "Failed to check account availability." });
+      sendSafeServerError(res, "auth.checkAvailability", err, "Could not check account availability. Please try again.");
     }
   })();
 });
 
 // Atomic user registration enforcing unique normalized phone AND email
-router.post("/register", authLimiter, (req, res) => {
+router.post("/register", ...registerLimiters, validateBody(registerBodySchema), (req, res) => {
   void (async () => {
     try {
       const {
@@ -155,13 +171,13 @@ router.post("/register", authLimiter, (req, res) => {
         return res.status(500).json({ error: "Failed to create account." });
       }
 
+      issueSessionCookie(res, docId, userRole);
       return res.status(201).json({
         success: true,
         user: stripSensitiveUserFields(result.user),
       });
     } catch (err: unknown) {
-      const e = err as { code?: string; message?: string; cause?: { code?: string } } | null;
-      console.error("Registration error:", e?.message ?? String(err));
+      const e = err as { code?: string; cause?: { code?: string } } | null;
       if (e?.code === "23505" || e?.cause?.code === "23505") {
         const mapped = mapUserUniqueViolation(err);
         return res.status(409).json({
@@ -171,12 +187,12 @@ router.post("/register", authLimiter, (req, res) => {
           emailTaken: mapped.field === "email",
         });
       }
-      res.status(500).json({ error: "Failed to create account." });
+      sendSafeServerError(res, "auth.register", err, "Could not create your account right now. Please try again.");
     }
   })();
 });
 
-router.post("/verify-pin", authLimiter, (req, res) => {
+router.post("/verify-pin", ...loginLimiters, validateBody(verifyPinBodySchema), (req, res) => {
   void (async () => {
     try {
       const { phone, pin } = req.body ?? {};
@@ -196,14 +212,70 @@ router.post("/verify-pin", authLimiter, (req, res) => {
           id: found.docId,
           uid: found.docId,
         });
+        issueSessionCookie(res, found.docId, String(found.data.role || "supplier"));
         res.json({ success: true, user: safeUser });
       } else {
         res.status(401).json({ error: "Invalid PIN" });
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error("PIN verify error:", msg);
-      res.status(500).json({ error: "Verification failed" });
+      sendSafeServerError(res, "auth.verifyPin", err, "Could not verify your PIN right now. Please try again.");
+    }
+  })();
+});
+
+// Server-side Email OTP login: verifies OTP & issues signed HttpOnly session cookie
+router.post("/otp-login", ...otpVerifyLimiters, validateBody(otpLoginBodySchema), (req, res) => {
+  void (async () => {
+    try {
+      const { email, code } = req.body as { email: string; code: string };
+      const cleanedEmail = normalizeEmailKey(email);
+      const otpResult = verifyStoredOtpCode(`email:${cleanedEmail}`, code);
+      if (otpResult.ok === false) {
+        return res.status(otpResult.status).json(createErrorResponse(otpResult.error, otpResult.status === 429 ? "TOO_MANY_REQUESTS" : "INVALID_OTP"));
+      }
+
+      const found = await findUserByEmail(db, cleanedEmail);
+      if (!found) {
+        return res.status(404).json(createErrorResponse("No account found for this email address. Please create an account first.", "NOT_FOUND"));
+      }
+
+      const safeUser = stripSensitiveUserFields({
+        ...found.data,
+        id: found.docId,
+        uid: found.docId,
+      });
+      issueSessionCookie(res, found.docId, String(found.data.role || "supplier"));
+      return res.json({ success: true, user: safeUser });
+    } catch (err: unknown) {
+      return sendSafeServerError(res, "auth.otpLogin", err, "Could not sign in right now. Please try again.");
+    }
+  })();
+});
+
+router.post("/logout", (_req, res) => {
+  clearSessionCookie(res);
+  res.json({ success: true });
+});
+
+router.get("/me", requireVerifiedSession, (req: AuthenticatedRequest, res) => {
+  void (async () => {
+    try {
+      const uid = req.auth?.uid;
+      if (!uid) {
+        return res.status(401).json(createErrorResponse("Please sign in to continue.", "UNAUTHORIZED"));
+      }
+      const [row] = await db.select().from(appData).where(eq(appData.id, `users:${uid}`));
+      if (!row) {
+        clearSessionCookie(res);
+        return res.status(401).json(createErrorResponse("Session expired. Please sign in again.", "UNAUTHORIZED"));
+      }
+      const parsed = JSON.parse(row.data) as Record<string, unknown>;
+      return res.json({
+        success: true,
+        user: stripSensitiveUserFields({ ...parsed, id: row.docId, uid: row.docId }),
+      });
+    } catch (err: unknown) {
+      return sendSafeServerError(res, "auth.me", err, "Could not verify your session.");
     }
   })();
 });

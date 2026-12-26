@@ -2,7 +2,11 @@ import { Router } from "express";
 import { sql } from "drizzle-orm";
 import { db } from "../../src/db/index.js";
 import { isGeminiEnabled } from "../services/ai";
-import { createErrorResponse } from "../utils/errors";
+import { sendSafeServerError } from "../utils/errors";
+import { generateErrorId, logServerError } from "../utils/logger";
+import { publicConfigLimiters } from "../middleware/rateLimiter";
+import { validateQuery } from "../middleware/validate";
+import { emptyQuerySchema } from "../validation/schemas";
 
 const router = Router();
 
@@ -19,14 +23,13 @@ async function checkDatabase(): Promise<{ ok: boolean; latencyMs: number }> {
     await db.execute(sql`SELECT 1`);
     lastDbCheck = { ok: true, latencyMs: Date.now() - start, checkedAt: now };
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error("Health DB check error:", msg);
+    logServerError(generateErrorId(), "health.db", err);
     lastDbCheck = { ok: false, latencyMs: Date.now() - start, checkedAt: now };
   }
   return { ok: lastDbCheck.ok, latencyMs: lastDbCheck.latencyMs };
 }
 
-router.get("/health", (_req, res) => {
+router.get("/health", ...publicConfigLimiters, validateQuery(emptyQuerySchema), (_req, res) => {
   void (async () => {
     try {
       const dbStatus = await checkDatabase();
@@ -47,9 +50,7 @@ router.get("/health", (_req, res) => {
         uptime: Math.floor(process.uptime()),
       });
     } catch (error: unknown) {
-      const msg = error instanceof Error ? error.message : String(error);
-      console.error("Health API Error:", msg);
-      res.status(500).json(createErrorResponse("Health check failed.", "INTERNAL_SERVER_ERROR"));
+      sendSafeServerError(res, "health.get", error, "Service health check failed.");
     }
   })();
 });

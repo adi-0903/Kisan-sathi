@@ -1,6 +1,9 @@
 import { Router } from "express";
-import { dataLimiter } from "../middleware/rateLimiter";
-import { createErrorResponse } from "../utils/errors";
+import { externalReadLimiters } from "../middleware/rateLimiter";
+import { validateQuery } from "../middleware/validate";
+import { marketQuerySchema } from "../validation/schemas";
+import { createErrorResponse, sendSafeServerError } from "../utils/errors";
+import { generateErrorId, logServerError } from "../utils/logger";
 import { eq } from "drizzle-orm";
 import { db } from "../../src/db/index.js";
 import { appData } from "../../src/db/schema.js";
@@ -131,7 +134,7 @@ async function fetchAgmarknetRecords(
   return records;
 }
 
-router.get("/", dataLimiter, asyncHandler(async (req, res) => {
+router.get("/", ...externalReadLimiters, validateQuery(marketQuerySchema), asyncHandler(async (req, res) => {
   try {
     const state = normalizeState(req.query.state);
     const rawCommodity = typeof req.query.commodity === "string" ? req.query.commodity.trim() : "";
@@ -140,7 +143,7 @@ router.get("/", dataLimiter, asyncHandler(async (req, res) => {
     if (!apiKey) {
       res.status(503).json(
         createErrorResponse(
-          "Live Mandi API is not configured (missing DATAGOVIN_API_KEY).",
+          "Live market rates are temporarily unavailable. Please try again later.",
           "SERVICE_UNAVAILABLE"
         )
       );
@@ -159,11 +162,13 @@ router.get("/", dataLimiter, asyncHandler(async (req, res) => {
     try {
       records = await fetchAgmarknetRecords(apiKey, state, commodityFilter);
     } catch (fetchErr: unknown) {
-      const errObj = fetchErr as { status?: unknown; message?: string } | null;
-      const status = typeof errObj?.status === "number" ? errObj.status : 502;
-      res
-        .status(status)
-        .json(createErrorResponse(errObj?.message || "Market API Error", "BAD_GATEWAY"));
+      sendSafeServerError(
+        res,
+        "market.upstream",
+        fetchErr,
+        "Live market rates are temporarily unavailable. Please try again.",
+        502
+      );
       return;
     }
 
@@ -184,7 +189,7 @@ router.get("/", dataLimiter, asyncHandler(async (req, res) => {
         }
       }
     } catch (err) {
-      console.error("Failed to load mandi price history from DB", err);
+      logServerError(generateErrorId(), "market.loadHistory", err);
     }
 
     const seenLots = new Set<string>();
@@ -281,14 +286,13 @@ router.get("/", dataLimiter, asyncHandler(async (req, res) => {
         },
       });
     } catch (err) {
-      console.error("Failed to save mandi price history to DB", err);
+      logServerError(generateErrorId(), "market.saveHistory", err);
     }
 
     marketCache.set(cacheKey, { data: formatted, timestamp: now });
     res.json(formatted);
   } catch (error: unknown) {
-    console.error("Mandi API Error:", error instanceof Error ? error.message : error);
-    res.status(500).json(createErrorResponse("Failed to fetch Mandi prices", "INTERNAL_SERVER_ERROR"));
+    sendSafeServerError(res, "market.get", error, "Unable to fetch market rates right now. Please try again.");
   }
 }));
 
