@@ -33,7 +33,7 @@ export function AuthLayout({
         />
 
         {/* Top Emerald Header Region (centered vertically inside wave band) */}
-        <header className="relative z-10 shrink-0 px-5 pt-2 pb-1 h-[18%] flex flex-col justify-center">
+        <header className="relative z-10 shrink-0 px-5 pt-2 pb-1 min-h-[112px] h-[16%] max-h-[150px] flex flex-col justify-center">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5 min-w-0">
               {onBack && (
@@ -67,15 +67,15 @@ export function AuthLayout({
           )}
         </header>
 
-        {/* Warm Cream Center Form Region (fits cleanly above the bottom hills & tractor) */}
-        <main className="relative z-10 flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 py-2 flex flex-col justify-center">
+        {/* Warm Cream Center Form Region (fits cleanly above the bottom hills & tractor without clipping) */}
+        <main className="relative z-10 flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 py-2 flex flex-col">
           {children}
         </main>
 
         {/* Reserved Bottom Landscape Spacer so the hills & tractor stay visible */}
         <div
           className={`relative z-0 shrink-0 pointer-events-none ${
-            compactHeader ? 'h-[8%] min-h-[52px]' : 'h-[15%] min-h-[96px]'
+            compactHeader ? 'h-[7%] min-h-[48px]' : 'h-[11%] min-h-[72px]'
           }`}
         />
       </div>

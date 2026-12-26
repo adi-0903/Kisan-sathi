@@ -159,9 +159,9 @@ export function LoginScreen() {
 
   return (
     <AuthLayout backgroundImage="/images/login-bg.jpg">
-      <div className="w-full max-w-sm mx-auto flex flex-col justify-center">
+      <div className="w-full max-w-sm mx-auto my-auto py-1 flex flex-col justify-center">
         {/* Sliding Segmented Toggle */}
-        <div className="bg-[#EEF4EC]/95 p-1 rounded-full grid grid-cols-2 gap-1 shadow-inner border border-emerald-900/10 mb-3.5">
+        <div className="bg-[#EEF4EC]/95 p-1 rounded-full grid grid-cols-2 gap-1 shadow-inner border border-emerald-900/10 mb-2.5">
           <button
             type="button"
             onClick={() => { switchMode('PIN'); }}
@@ -200,7 +200,7 @@ export function LoginScreen() {
         </div>
 
         {/* Heading */}
-        <div className="text-center mb-3">
+        <div className="text-center mb-2">
           <h1 className="text-xl font-black tracking-tight text-gray-900">
             {t('login_to_account', 'Login to Your Account')}
           </h1>
@@ -218,9 +218,9 @@ export function LoginScreen() {
               animate={{ opacity: 1, x: [0, -6, 6, -4, 4, 0] }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.35 }}
-              className="mb-4 flex items-start gap-2.5 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold px-3.5 py-3 rounded-2xl"
+              className="mb-2.5 flex items-start gap-2 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold px-3 py-2 rounded-2xl leading-snug"
             >
-              <AlertCircle size={16} className="shrink-0 mt-0.5" />
+              <AlertCircle size={15} className="shrink-0 mt-0.5" />
               <span>{error}</span>
             </motion.div>
           )}
@@ -410,7 +410,7 @@ export function LoginScreen() {
         </AnimatePresence>
 
         {/* Footer Switch */}
-        <p className="mt-3 text-center text-xs font-medium text-gray-700">
+        <p className="mt-2.5 pb-1 text-center text-xs font-medium text-gray-700">
           {t('dont_have_account', "Don't have an account?")}{' '}
           <button
             type="button"
