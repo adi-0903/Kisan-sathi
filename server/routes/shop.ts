@@ -35,10 +35,12 @@ router.post("/checkout", requireVerifiedSession, ...checkoutLimiters, validateBo
         .json(createErrorResponse("Please sign in to place an order.", "UNAUTHORIZED"));
     }
 
-    const { items, deliveryAddress, buyerPhone, buyerName } = req.body ?? {};
+    const { items, deliveryAddress, buyerPhone, buyerName, isGroupBuy, societyCode } = req.body ?? {};
     const address = typeof deliveryAddress === "string" ? deliveryAddress.trim() : "";
     const phone = typeof buyerPhone === "string" ? buyerPhone.trim() : "";
     const name = typeof buyerName === "string" && buyerName.trim() ? buyerName.trim() : "Farmer";
+    const cleanedSocietyCode = typeof societyCode === "string" ? societyCode.trim().slice(0, 60) : "";
+    const applyGroupBuy = Boolean(isGroupBuy && cleanedSocietyCode.length >= 2);
 
     if (!address || address.length < 3 || address.length > 300) {
       return res
@@ -70,16 +72,20 @@ router.post("/checkout", requireVerifiedSession, ...checkoutLimiters, validateBo
     }
 
     const createdOrders = await db.transaction(async (tx) => {
-      const groupedBySupplier = new Map<
+      const groupedByOrderKey = new Map<
         string,
-        Array<{
-          productId: string;
-          productName: string;
-          quantity: number;
-          unit: string;
-          price: number;
-          totalAmount: number;
-        }>
+        {
+          supplierId: string;
+          isAgriInput: boolean;
+          items: Array<{
+            productId: string;
+            productName: string;
+            quantity: number;
+            unit: string;
+            price: number;
+            totalAmount: number;
+          }>;
+        }
       >();
 
       for (const [productId, requestedQty] of requestedMap.entries()) {
@@ -88,7 +94,7 @@ router.post("/checkout", requireVerifiedSession, ...checkoutLimiters, validateBo
           .from(productsTable)
           .where(eq(productsTable.id, productId));
 
-        if (!product || !product.isAgriInput) {
+        if (!product) {
           throw new CheckoutError(`Product not found or unavailable.`, 404, "PRODUCT_NOT_FOUND");
         }
         if (product.status !== "Listed") {
@@ -128,9 +134,11 @@ router.post("/checkout", requireVerifiedSession, ...checkoutLimiters, validateBo
         }
 
         const supplierId = product.supplierId || "agri-business-supplier";
+        const isAgriInput = Boolean(product.isAgriInput);
         const lineTotal = Math.round(unitPrice * requestedQty);
-        const list = groupedBySupplier.get(supplierId) || [];
-        list.push({
+        const groupKey = `${supplierId}::${isAgriInput ? "agri" : "d2c"}`;
+        const group = groupedByOrderKey.get(groupKey) || { supplierId, isAgriInput, items: [] };
+        group.items.push({
           productId: product.id,
           productName: product.name,
           quantity: requestedQty,
@@ -138,15 +146,17 @@ router.post("/checkout", requireVerifiedSession, ...checkoutLimiters, validateBo
           price: unitPrice,
           totalAmount: lineTotal,
         });
-        groupedBySupplier.set(supplierId, list);
+        groupedByOrderKey.set(groupKey, group);
       }
 
       const nowIso = new Date().toISOString();
       const inserted: Array<{ id: string; supplierId: string; totalAmount: number }> = [];
 
-      for (const [supplierId, orderItems] of groupedBySupplier.entries()) {
+      for (const { supplierId, isAgriInput, items: orderItems } of groupedByOrderKey.values()) {
         const orderId = createSecureId("ord");
-        const serverTotal = orderItems.reduce((sum, item) => sum + item.totalAmount, 0);
+        const subTotal = orderItems.reduce((sum, item) => sum + item.totalAmount, 0);
+        const useGroupDiscount = !isAgriInput && applyGroupBuy;
+        const serverTotal = useGroupDiscount ? Math.floor(subTotal * 0.85) : subTotal;
 
         await tx.insert(ordersTable).values({
           id: orderId,
@@ -157,11 +167,11 @@ router.post("/checkout", requireVerifiedSession, ...checkoutLimiters, validateBo
           supplierId,
           items: orderItems,
           totalAmount: serverTotal,
-          isGroupBuy: false,
-          societyCode: null,
+          isGroupBuy: useGroupDiscount,
+          societyCode: useGroupDiscount ? cleanedSocietyCode : null,
           status: "Pending",
           paymentStatus: "Pending",
-          isAgriInput: true,
+          isAgriInput,
           createdAt: nowIso,
           updatedAt: nowIso,
         });

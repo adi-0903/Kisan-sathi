@@ -1,6 +1,7 @@
 import rateLimit, { ipKeyGenerator, type RateLimitRequestHandler } from "express-rate-limit";
 import type { Request } from "express";
 import { createErrorResponse } from "../utils/errors";
+import { logWarn } from "../utils/logger";
 import { normalizeEmailKey, normalizePhoneKey } from "../utils/users";
 import { PostgresRateLimitStore } from "./pgRateLimitStore";
 
@@ -43,8 +44,10 @@ function logRateLimitHit(
   const uid = getSessionUid(req);
   const maskedUid = uid ? maskIdentifier(uid) : "-";
   const maskedTarget = target ? ` target=${maskIdentifier(target)}` : "";
-  console.warn(
-    `[rate-limit] 429 limiter=${name} scope=${scope} ip=${ip} user=${maskedUid}${maskedTarget} method=${req.method} path=${req.originalUrl}`
+  const safePath = `${req.baseUrl || ""}${req.path || ""}` || "/";
+  logWarn(
+    "rate-limit",
+    `429 limiter=${name} scope=${scope} ip=${ip} user=${maskedUid}${maskedTarget} method=${req.method} path=${safePath}`
   );
 }
 

@@ -18,17 +18,20 @@ import {
 } from "../utils/users";
 import {
   availabilityLimiters,
+  dbReadLimiters,
   loginLimiters,
   otpVerifyLimiters,
+  publicConfigLimiters,
   registerLimiters,
 } from "../middleware/rateLimiter";
 import { clearSessionCookie, issueSessionCookie } from "../utils/session";
 import { verifyStoredOtpCode } from "../utils/otpStore";
 import { requireVerifiedSession, type AuthenticatedRequest } from "../middleware/auth";
 import { createErrorResponse, sendSafeServerError } from "../utils/errors";
-import { validateBody } from "../middleware/validate";
+import { validateBody, validateQuery } from "../middleware/validate";
 import {
   checkAvailabilityBodySchema,
+  emptyQuerySchema,
   otpLoginBodySchema,
   registerBodySchema,
   verifyPinBodySchema,
@@ -252,12 +255,12 @@ router.post("/otp-login", ...otpVerifyLimiters, validateBody(otpLoginBodySchema)
   })();
 });
 
-router.post("/logout", (_req, res) => {
+router.post("/logout", ...publicConfigLimiters, validateQuery(emptyQuerySchema), (_req, res) => {
   clearSessionCookie(res);
   res.json({ success: true });
 });
 
-router.get("/me", requireVerifiedSession, (req: AuthenticatedRequest, res) => {
+router.get("/me", requireVerifiedSession, ...dbReadLimiters, validateQuery(emptyQuerySchema), (req: AuthenticatedRequest, res) => {
   void (async () => {
     try {
       const uid = req.auth?.uid;

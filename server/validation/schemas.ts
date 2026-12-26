@@ -247,6 +247,8 @@ export const checkoutBodySchema = z
     deliveryAddress: z.string().trim().min(3, "Please enter a valid delivery address.").max(300),
     buyerPhone: phoneSchema,
     buyerName: z.string().trim().min(1).max(120).optional(),
+    isGroupBuy: z.boolean().optional(),
+    societyCode: z.string().trim().min(2).max(60).nullable().optional(),
   })
   .strict();
 

@@ -31,6 +31,7 @@ import {
 } from "../utils/users";
 import { asyncHandler, createSecureId } from "../utils/security";
 import { createErrorResponse, sendSafeServerError } from "../utils/errors";
+import { clearSessionCookie } from "../utils/session";
 
 function isPgUniqueViolation(err: unknown): boolean {
   const e = err as { code?: string; cause?: { code?: string } } | null;
@@ -39,6 +40,10 @@ function isPgUniqueViolation(err: unknown): boolean {
 
 function getAuthedUid(req: unknown): string {
   return (req as AuthenticatedRequest).auth?.uid || "";
+}
+
+function getAuthedRole(req: unknown): "consumer" | "supplier" | "" {
+  return (req as AuthenticatedRequest).auth?.role || "";
 }
 
 function toPublicFarmerProfile(docId: string, raw: Record<string, unknown>): Record<string, unknown> {
@@ -325,6 +330,9 @@ router.post("/set", validateBody(dbSetBodySchema), asyncHandler(async (req, res)
 
     if (collection === "products") {
       const [existing] = await db.select().from(productsTable).where(eq(productsTable.id, docId));
+      if (!existing && getAuthedRole(req) !== "supplier") {
+        return res.status(403).json(createErrorResponse("Only supplier accounts can create product listings.", "FORBIDDEN"));
+      }
       if (existing && existing.supplierId !== sessionUid) {
         return res.status(403).json(createErrorResponse("Only the product supplier can edit this listing.", "FORBIDDEN"));
       }
@@ -367,38 +375,20 @@ router.post("/set", validateBody(dbSetBodySchema), asyncHandler(async (req, res)
 
     if (collection === "orders") {
       const [existing] = await db.select().from(ordersTable).where(eq(ordersTable.id, docId));
-      if (existing && existing.buyerId !== sessionUid && existing.supplierId !== sessionUid) {
+      if (!existing) {
+        return res.status(403).json(createErrorResponse("Use the checkout endpoint to place new orders.", "FORBIDDEN"));
+      }
+      if (existing.buyerId !== sessionUid && existing.supplierId !== sessionUid) {
         return res.status(403).json(createErrorResponse("You do not have permission to modify this order.", "FORBIDDEN"));
       }
-      if (existing && existing.buyerId === sessionUid && existing.supplierId !== sessionUid) {
+      if (existing.buyerId === sessionUid && existing.supplierId !== sessionUid) {
         return res.status(403).json(createErrorResponse("Buyers cannot overwrite order totals or payment status.", "FORBIDDEN"));
       }
-      const buyerId = existing ? existing.buyerId : sessionUid;
-      const supplierId = existing ? existing.supplierId : ((data.supplierId as string | null | undefined) ?? null);
-      await db.insert(ordersTable).values({
-        id: docId,
-        buyerId,
-        buyerName: (data.buyerName as string | null | undefined) ?? null,
-        buyerPhone: (data.buyerPhone as string | null | undefined) ?? null,
-        deliveryAddress: (data.deliveryAddress as string | null | undefined) ?? null,
-        supplierId,
-        totalAmount: data.totalAmount as number,
-        isGroupBuy: Boolean(data.isGroupBuy),
-        societyCode: (data.societyCode as string | null | undefined) ?? null,
-        status: existing ? ((data.status as string | undefined) || existing.status) : "Pending",
-        paymentStatus: existing ? ((data.paymentStatus as string | undefined) || existing.paymentStatus) : "Pending",
-        isAgriInput: Boolean(data.isAgriInput),
-        items: (data.items as unknown[]) || [],
-        createdAt: (data.createdAt as string | undefined) || now,
+      await db.update(ordersTable).set({
+        status: (data.status as string | undefined) || existing.status || "Pending",
+        paymentStatus: (data.paymentStatus as string | undefined) || existing.paymentStatus || "Pending",
         updatedAt: now,
-      }).onConflictDoUpdate({
-        target: ordersTable.id,
-        set: {
-          status: (data.status as string | undefined) || existing?.status || "Pending",
-          paymentStatus: (data.paymentStatus as string | undefined) || existing?.paymentStatus || "Pending",
-          updatedAt: now,
-        },
-      });
+      }).where(eq(ordersTable.id, docId));
       return res.json({ success: true });
     }
 
@@ -489,19 +479,32 @@ router.post("/set", validateBody(dbSetBodySchema), asyncHandler(async (req, res)
 
     if (collection === "subscriptions") {
       const [existingRow] = await db.select().from(appData).where(eq(appData.id, `subscriptions:${docId}`));
+      let preservedConsumerId = sessionUid;
+      let preservedFarmerId = (data.farmerId as string | undefined) || undefined;
+      let createdAt = String(data.createdAt || now);
       if (existingRow) {
         const existing = parseJsonObject(existingRow.data);
-        if (existing && existing.consumerId !== sessionUid && existing.farmerId !== sessionUid) {
+        if (!existing || (existing.consumerId !== sessionUid && existing.farmerId !== sessionUid)) {
           return res.status(403).json(createErrorResponse("You do not have permission to modify this subscription.", "FORBIDDEN"));
         }
+        preservedConsumerId = String(existing.consumerId || sessionUid);
+        preservedFarmerId = existing.farmerId !== undefined ? String(existing.farmerId) : undefined;
+        createdAt = String(existing.createdAt || createdAt);
       }
-      const docData = { ...data, id: docId, uid: docId, consumerId: sessionUid, updatedAt: now };
+      const docData = {
+        ...data,
+        id: docId,
+        uid: docId,
+        consumerId: preservedConsumerId,
+        ...(preservedFarmerId !== undefined ? { farmerId: preservedFarmerId } : {}),
+        updatedAt: now,
+      };
       await db.insert(appData).values({
         id: `subscriptions:${docId}`,
         collection: "subscriptions",
         docId,
         data: JSON.stringify(docData),
-        createdAt: String(data.createdAt || now),
+        createdAt,
         updatedAt: now,
       }).onConflictDoUpdate({
         target: appData.id,
@@ -562,6 +565,9 @@ router.post("/add", validateBody(dbAddBodySchema), asyncHandler(async (req, res)
     const now = new Date().toISOString();
 
     if (collection === "products") {
+      if (getAuthedRole(req) !== "supplier") {
+        return res.status(403).json(createErrorResponse("Only supplier accounts can create product listings.", "FORBIDDEN"));
+      }
       await db.insert(productsTable).values({
         id: docId,
         supplierId: sessionUid,
@@ -583,24 +589,7 @@ router.post("/add", validateBody(dbAddBodySchema), asyncHandler(async (req, res)
     }
 
     if (collection === "orders") {
-      await db.insert(ordersTable).values({
-        id: docId,
-        buyerId: sessionUid,
-        buyerName: (data.buyerName as string | null | undefined) ?? null,
-        buyerPhone: (data.buyerPhone as string | null | undefined) ?? null,
-        deliveryAddress: (data.deliveryAddress as string | null | undefined) ?? null,
-        supplierId: (data.supplierId as string | null | undefined) ?? null,
-        totalAmount: data.totalAmount as number,
-        isGroupBuy: Boolean(data.isGroupBuy),
-        societyCode: (data.societyCode as string | null | undefined) ?? null,
-        status: "Pending",
-        paymentStatus: "Pending",
-        isAgriInput: Boolean(data.isAgriInput),
-        items: (data.items as unknown[]) || [],
-        createdAt: now,
-        updatedAt: now,
-      });
-      return res.json({ success: true, id: docId });
+      return res.status(403).json(createErrorResponse("Use the checkout endpoint to place new orders.", "FORBIDDEN"));
     }
 
     if (collection === "subscriptions") {
@@ -836,13 +825,7 @@ router.post("/delete", validateBody(dbDeleteBodySchema), asyncHandler(async (req
     }
 
     if (collection === "orders") {
-      const [existing] = await db.select().from(ordersTable).where(eq(ordersTable.id, docId));
-      if (!existing) return res.status(404).json(createErrorResponse("Record not found.", "NOT_FOUND"));
-      if (existing.buyerId !== sessionUid && existing.supplierId !== sessionUid) {
-        return res.status(403).json(createErrorResponse("You do not have permission to delete this order.", "FORBIDDEN"));
-      }
-      await db.delete(ordersTable).where(eq(ordersTable.id, docId));
-      return res.json({ success: true });
+      return res.status(403).json(createErrorResponse("Orders cannot be deleted directly. Cancel pending orders instead.", "FORBIDDEN"));
     }
 
     if (collection === "users") {
@@ -850,6 +833,7 @@ router.post("/delete", validateBody(dbDeleteBodySchema), asyncHandler(async (req
         return res.status(403).json(createErrorResponse("You do not have permission to delete this account.", "FORBIDDEN"));
       }
       await db.delete(appData).where(and(eq(appData.collection, "users"), eq(appData.docId, docId)));
+      clearSessionCookie(res);
       return res.json({ success: true });
     }
 

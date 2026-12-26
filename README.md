@@ -103,36 +103,35 @@ To test and run KisanSaathi locally:
 - **NPM:** v10.0.0 or higher
 
 ### 2. Environment Variables
-Create a `.env` file in the root directory and populate it with your service credentials:
+Copy `.env.example` to `.env` in the root directory and populate it with your credentials (never commit `.env`):
 ```env
-# Twilio credentials (SMS OTP verification)
-TWILIO_ACCOUNT_SID=your_twilio_sid
-TWILIO_AUTH_TOKEN=your_twilio_auth_token
-TWILIO_PHONE_NUMBER=your_twilio_phone_number
+# Database Connection (required)
+NEON_DATABASE_URL=postgresql://your_user:your_password@your_neon_host/neondb?sslmode=require
+
+# Session cookie signing secret (required in production, >=16 chars)
+# Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+SESSION_SECRET=your_random_64_char_hex_secret
 
 # Google AI credentials
 GEMINI_API_KEY=your_gemini_api_key
 
-# Database Connection
-NEON_DATABASE_URL=postgresql://your_user:your_password@your_neon_host/neondb?sslmode=require
-
 # External APIs
 OPENWEATHER_API_KEY=your_weather_key
 DATAGOVIN_API_KEY=your_mandi_key
+
+# Email OTP via Brevo
+BREVO_API_KEY=your_brevo_api_key
+BREVO_SENDER_EMAIL=verified_sender@example.com
+BREVO_SENDER_NAME=Kisan Saathi
+
+# Phone OTP ("sandbox" by default, or "firebase" with Blaze billing + FIREBASE_* vars)
+PHONE_OTP_MODE=sandbox
+
+# Optional frontend error monitoring (build-time)
+VITE_SENTRY_DSN=
 ```
 
-### 3. Firebase Configuration
-Ensure `firebase-applet-config.json` in the root contains your Firebase credentials:
-```json
-{
-  "projectId": "your-project-id",
-  "appId": "your-app-id",
-  "apiKey": "your-api-key",
-  "authDomain": "your-project.firebaseapp.com"
-}
-```
-
-### 4. Install & Launch
+### 3. Install & Launch
 Install the necessary dependencies and spin up both the Vite SPA and Node backend:
 ```bash
 npm install

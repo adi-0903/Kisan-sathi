@@ -3,10 +3,10 @@
   "private": true,
   "version": "1.0.0",
   "description": "AI-powered farming companion for Indian farmers",
-  "homepage": "https://github.com/kisan-saathi/kisan-saathi#readme",
+  "homepage": "https://github.com/adi-0903/kisan-sathi#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kisan-saathi/kisan-saathi.git"
+    "url": "git+https://github.com/adi-0903/kisan-sathi.git"
   },
   "keywords": [
     "agritech",
@@ -47,7 +47,6 @@
     "react-i18next": "^17.0.8",
     "react-router-dom": "^7.17.0",
     "recharts": "^3.8.1",
-    "vite": "^6.2.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

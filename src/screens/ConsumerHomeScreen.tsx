@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { dbClient } from '../lib/dbClient';
+import { checkoutAgriShop } from '../lib/api';
 import { useAuth, User } from '../lib/AuthContext';
 import { useSubscription } from '../lib/subscription';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -159,7 +160,7 @@ export function ConsumerHomeScreen() {
 
   const placeOrder = async () => {
     if (isSubmittingOrder || !user || cart.length === 0 || !address.trim() || !phone.trim()) return;
-    if (isGroupBuy && !societyCode.trim()) {
+    if (isGroupBuy && societyCode.trim().length < 2) {
       showNotification('Please enter your Society / Apartment Code for Group Buy.', true);
       return;
     }
@@ -208,54 +209,18 @@ export function ConsumerHomeScreen() {
     }
 
     setIsSubmittingOrder(true);
-    // Group cart items by supplier
-    const itemsBySupplier: {[key: string]: typeof cart} = {};
-    cart.forEach(item => {
-      if (!itemsBySupplier[item.product.supplierId]) itemsBySupplier[item.product.supplierId] = [];
-      itemsBySupplier[item.product.supplierId].push(item);
-    });
-
     try {
-      // Create an order per supplier
-      for (const [supplierId, items] of Object.entries(itemsBySupplier)) {
-        const orderItems = items.map(item => ({
+      await checkoutAgriShop(user.uid, {
+        items: cart.map((item) => ({
           productId: item.product.id,
-          productName: item.product.name,
           quantity: item.quantity,
-          unit: item.product.unit,
-          price: item.product.price,
-          totalAmount: item.product.price * item.quantity
-        }));
-        const subTotalAmount = orderItems.reduce((sum, item) => sum + item.totalAmount, 0);
-        const totalAmount = applyGroupDiscount ? Math.floor(subTotalAmount * 0.85) : subTotalAmount;
-
-        await dbClient.add('orders', {
-          buyerId: user.uid,
-          buyerName: user.name,
-          buyerPhone: phone.trim(),
-          deliveryAddress: address.trim(),
-          supplierId,
-          items: orderItems,
-          totalAmount,
-          isGroupBuy: applyGroupDiscount,
-          societyCode: applyGroupDiscount ? societyCode.trim() : null,
-          status: 'Pending',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          isAgriInput: items[0].product.isAgriInput || false
-        });
-
-        // Decrement product quantity
-        for (const item of items) {
-          if (item.product.quantity !== undefined) {
-            const newQuantity = Math.max(0, item.product.quantity - item.quantity);
-            await dbClient.update('products', item.product.id, {
-              quantity: newQuantity,
-              status: newQuantity === 0 ? 'Out of Stock' : (item.product.status || 'Listed')
-            });
-          }
-        }
-      }
+        })),
+        deliveryAddress: address.trim(),
+        buyerPhone: phone.trim(),
+        buyerName: user.name,
+        isGroupBuy: applyGroupDiscount,
+        societyCode: applyGroupDiscount ? societyCode.trim() : null,
+      });
       setCart([]);
       setShowCheckout(false);
       setActiveTab('orders');
@@ -263,8 +228,8 @@ export function ConsumerHomeScreen() {
       setSocietyCode('');
       showNotification('Order placed successfully! Track status in My Orders.');
     } catch (error) {
-      console.error(error);
-      showNotification('Failed to place order', true);
+      const msg = error instanceof Error ? error.message : 'Failed to place order';
+      showNotification(msg, true);
     } finally {
       setIsSubmittingOrder(false);
     }

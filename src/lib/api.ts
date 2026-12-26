@@ -82,6 +82,8 @@ export const checkoutAgriShop = async (
     deliveryAddress: string;
     buyerPhone: string;
     buyerName?: string;
+    isGroupBuy?: boolean;
+    societyCode?: string | null;
   }
 ) => {
   const res = await fetch("/api/shop/checkout", {
