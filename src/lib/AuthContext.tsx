@@ -152,47 +152,22 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         await withTimeout(authClient.signIn(email, pin));
         return true;
       } catch (authErr: unknown) {
+        const errCode = (authErr as { code?: string } | null)?.code;
         const authErrMsg = authErr instanceof Error ? authErr.message : String(authErr);
-        console.warn("Auth sign-in failed, checking safe local fallback:", authErrMsg);
-        
-        if (authErrMsg === 'Invalid PIN') {
+
+        if (errCode === 'TOO_MANY_REQUESTS') {
+          throw new Error(authErrMsg);
+        }
+        if (errCode === 'INVALID_PIN' || authErrMsg === 'Invalid PIN') {
           throw new Error("Invalid Security Code. Please try again.");
         }
-        
+        if (errCode === 'USER_NOT_FOUND' || authErrMsg === 'User not found' || authErrMsg === 'auth/user-not-found') {
+          throw new Error("No account found for this phone number. Please register first.");
+        }
         if (authErrMsg === 'timeout') {
           throw new Error("Connection timed out. Please try again.");
         }
-        
-        let userData: (User & { pin?: string }) | null = null;
-        let foundUser = false;
-
-        const localUsersJson = localStorage.getItem('ks_db_users');
-        if (localUsersJson) {
-          try {
-            const localUsers = JSON.parse(localUsersJson) as Array<User & { pin?: string }>;
-            const matched = localUsers.find((u) => u.phone && u.phone.replace(/\D/g, '') === cleanedPhone);
-            if (matched) {
-              userData = matched;
-              foundUser = true;
-            }
-          } catch (err) {
-            console.warn("Error parsing local users db", err);
-          }
-        }
-        
-        if (foundUser && userData) {
-          if (userData.pin === pin || getFakePassword(userData.pin || '') === getFakePassword(pin)) {
-            setUser(userData);
-            localStorage.setItem('ks_session_user', JSON.stringify(userData));
-            localStorage.setItem('ks_session_expiry', (Date.now() + 7 * 24 * 60 * 60 * 1000).toString());
-            localStorage.setItem('ks_is_local_only', 'true');
-            return true;
-          } else {
-             throw new Error("Invalid Security Code. Please try again.");
-          }
-        }
-        
-        throw new Error("No account found for this phone number. Please register first.");
+        throw new Error(authErrMsg || "Failed to sign in. Check your phone and Security Code.");
       }
     } catch (e: unknown) {
       console.error(e);

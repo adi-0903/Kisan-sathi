@@ -52,69 +52,54 @@ export const authClient = {
 
   signIn: async (email: string, pinCodeFakePassword: string) => {
     const phone = email.split('@')[0];
-    
+
+    let res: Response;
     try {
-      const res = await fetch('/api/auth/verify-pin', {
+      res = await fetch('/api/auth/verify-pin', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone, pin: pinCodeFakePassword })
       });
-      
-      if (res.ok) {
-        const data = (await res.json()) as {
-          success?: boolean;
-          user?: { uid?: string; name?: string; phone?: string };
-        };
-        if (data.success && data.user) {
-          mockCurrentUser = {
-            uid: data.user.uid || `user_${phone}`,
-            email: email,
-            displayName: data.user.name || null,
-            phoneNumber: data.user.phone || phone,
-          };
-          triggerAuthListeners();
-          return { user: mockCurrentUser };
-        }
-      } else {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || "Invalid PIN");
-      }
-    } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      console.warn("Signin fetch failed, checking local cache:", errMsg);
-      if (errMsg === "Invalid PIN" || errMsg === "User not found") {
-        throw err;
-      }
-    }
-    
-    // Try checking local cache if backend failed
-    try {
-      const localUsersJson = localStorage.getItem('ks_db_users');
-      if (localUsersJson) {
-        const localUsers = JSON.parse(localUsersJson) as Array<{
-          uid?: string;
-          name?: string;
-          phone?: string;
-          pin?: string;
-        }>;
-        const matched = localUsers.find((u) => u.phone && u.phone.replace(/\D/g, '') === phone);
-        if (matched && (matched.pin === pinCodeFakePassword || getFakePassword(matched.pin || '') === pinCodeFakePassword)) {
-          mockCurrentUser = {
-            uid: matched.uid || `user_${phone}`,
-            email: email,
-            displayName: matched.name || null,
-            phoneNumber: matched.phone || phone,
-          };
-          triggerAuthListeners();
-          return { user: mockCurrentUser };
-        }
-      }
-    } catch (e) {
-      console.warn("Local cache authentication check failed", e);
+    } catch {
+      throw new Error("Unable to reach the server. Please check your connection and try again.");
     }
 
-    throw new Error("auth/user-not-found");
+    if (res.ok) {
+      const data = (await res.json()) as {
+        success?: boolean;
+        user?: { uid?: string; name?: string; phone?: string };
+      };
+      if (data.success && data.user) {
+        mockCurrentUser = {
+          uid: data.user.uid || `user_${phone}`,
+          email: email,
+          displayName: data.user.name || null,
+          phoneNumber: data.user.phone || phone,
+        };
+        triggerAuthListeners();
+        return { user: mockCurrentUser };
+      }
+      throw new Error("Could not sign in. Please try again.");
+    }
+
+    const err = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+    if (res.status === 429) {
+      const rateErr = new Error(err.error || "Too many login attempts. Please wait a minute and try again.");
+      (rateErr as Error & { code?: string }).code = "TOO_MANY_REQUESTS";
+      throw rateErr;
+    }
+    if (res.status === 404) {
+      const notFoundErr = new Error(err.error || "User not found");
+      (notFoundErr as Error & { code?: string }).code = "USER_NOT_FOUND";
+      throw notFoundErr;
+    }
+    if (res.status === 401) {
+      const invalidErr = new Error(err.error || "Invalid PIN");
+      (invalidErr as Error & { code?: string }).code = "INVALID_PIN";
+      throw invalidErr;
+    }
+    throw new Error(err.error || "Could not sign in right now. Please try again.");
   },
 
   signUp: async (email: string, _pinCodeFakePassword: string, overrideUser?: { uid: string; email: string | null; displayName: string | null; phoneNumber: string | null }) => {
